@@ -1,1 +1,1 @@
-Readme inicial para o push do repo
+Readme inicial para o push do repo.
