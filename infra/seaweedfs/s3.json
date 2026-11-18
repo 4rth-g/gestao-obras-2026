@@ -1,0 +1,9 @@
+{
+  "identities": [
+    {
+      "name": "desenvolvimento",
+      "credentials": [{ "accessKey": "obras-dev", "secretKey": "obras-dev-secret" }],
+      "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+    }
+  ]
+}
