@@ -1,0 +1,12 @@
+# Configurações do pnpm (valem para todo o grupo).
+# Repositório de pacote único: não há "packages" aqui, só ajustes.
+
+# Recusa instalar com versão errada de Node ou pnpm (ver "engines" no package.json).
+engineStrict: true
+# "pnpm add" grava a versão exata (sem ^), junto com o pnpm-lock.yaml.
+saveExact: true
+# Não instala versões publicadas há menos de 3 dias (proteção contra pacotes comprometidos).
+minimumReleaseAge: 4320
+# Pacotes autorizados a rodar scripts de instalação (o pnpm bloqueia os demais).
+allowBuilds:
+  esbuild: true

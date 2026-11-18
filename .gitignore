@@ -1,0 +1,21 @@
+# dependências e saídas
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+.vite/
+
+# configuração local e segredos — nunca versionar
+.env
+.env.*
+!.env.example
+*.local
+
+# editores e sistema
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# logs
+*.log
