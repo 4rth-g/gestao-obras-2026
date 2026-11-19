@@ -1,0 +1,46 @@
+# Verificações de segurança do Plano de Projeto (cap. 5): Gitleaks, Trivy e ZAP.
+# As mesmas ferramentas rodam localmente: pnpm seguranca:segredos | seguranca:dependencias | seguranca:zap
+name: Segurança
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      alvo_zap:
+        description: "URL da aplicação para a varredura ZAP (ex.: homologação). Vazio = não roda ZAP."
+        required: false
+        default: ""
+
+jobs:
+  segredos:
+    name: Gitleaks (segredos no histórico)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: >
+          docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.30.1
+          git /repo --redact --verbose
+
+  dependencias:
+    name: Trivy (dependências, segredos e configuração)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: >
+          docker run --rm -v "$PWD:/repo:ro" aquasec/trivy:0.76.2
+          fs --scanners vuln,secret,misconfig --severity HIGH,CRITICAL --exit-code 1
+          --skip-dirs node_modules --skip-dirs dist /repo
+
+  zap:
+    name: ZAP baseline (aplicação em execução)
+    if: github.event_name == 'workflow_dispatch' && inputs.alvo_zap != ''
+    runs-on: ubuntu-latest
+    steps:
+      # A URL entra por variável de ambiente (não direto no comando) para evitar injeção.
+      - env:
+          ALVO: ${{ inputs.alvo_zap }}
+        run: docker run --rm zaproxy/zap-stable:2.17.0 zap-baseline.py -t "$ALVO" -I

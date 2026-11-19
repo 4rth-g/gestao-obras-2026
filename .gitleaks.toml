@@ -1,0 +1,13 @@
+# Gitleaks: as credenciais abaixo são só do ambiente local de desenvolvimento (documentadas no README).
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Credenciais de desenvolvimento local, públicas por definição"
+paths = [
+  '''^\.env\.example$''',
+  '''^infra/keycloak/gestao-obras-realm\.json$''',
+  '''^infra/seaweedfs/s3\.json$''',
+]
+# Leitura de variável de ambiente (ex.: secretAccessKey: ambiente.S3_SECRET_KEY) não é segredo.
+regexes = ['''ambiente\.[A-Z0-9_]+''']
