@@ -1,7 +1,6 @@
 {
-  // Um único tsconfig para servidor (Node) e telas (Vite).
-  // O Node roda os .ts direto (remoção de tipos), por isso só sintaxe "apagável"
-  // (erasableSyntaxOnly) e imports com a extensão .ts.
+  // Conferência de tipos de todo o projeto (telas + API). Não gera arquivos.
+  // A API é compilada com tsconfig.api.json; as telas, pelo Vite.
   "compilerOptions": {
     "target": "ES2024",
     "lib": ["ES2024", "DOM", "DOM.Iterable"],
@@ -16,15 +15,17 @@
     "noImplicitOverride": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
-    "exactOptionalPropertyTypes": false,
+
+    // NestJS usa decorators e metadados de tipo para injetar dependências.
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
 
     "verbatimModuleSyntax": true,
-    "erasableSyntaxOnly": true,
     "allowImportingTsExtensions": true,
     "isolatedModules": true,
     "resolveJsonModule": true,
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src", "*.config.ts"]
+  "include": ["src", "testes/e2e", "*.config.ts", "*.config.js"]
 }

@@ -9,16 +9,22 @@ const esquemaAmbiente = z.object({
   S3_BUCKET: z.string().min(1),
   S3_ACCESS_KEY: z.string().min(1),
   S3_SECRET_KEY: z.string().min(1),
+  OIDC_EMISSOR: z.url(),
+  OIDC_AUDIENCIA: z.string().min(1),
 });
 
 export type Ambiente = z.infer<typeof esquemaAmbiente>;
 
+let ambienteLido: Ambiente | undefined;
+
 export function lerAmbiente(variaveis: NodeJS.ProcessEnv = process.env): Ambiente {
+  if (ambienteLido && variaveis === process.env) return ambienteLido;
   const r = esquemaAmbiente.safeParse(variaveis);
   if (!r.success) {
     throw new Error(
       `Configuração inválida. Copie .env.example para .env.\n${z.prettifyError(r.error)}`,
     );
   }
+  if (variaveis === process.env) ambienteLido = r.data;
   return r.data;
 }

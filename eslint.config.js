@@ -11,7 +11,16 @@ import globals from "globals";
 const mesmoModulo = { modulo: "{{ from.element.captured.modulo }}" };
 
 export default defineConfig(
-  { ignores: ["dist", "coverage", "drizzle", "node_modules"] },
+  {
+    ignores: [
+      "dist",
+      "coverage",
+      "node_modules",
+      "src/servidor/prisma/gerado",
+      "playwright-report",
+      "test-results",
+    ],
+  },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
@@ -21,6 +30,19 @@ export default defineConfig(
       "@typescript-eslint/no-explicit-any": "error",
       "@typescript-eslint/consistent-type-imports": "error",
       "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_" }],
+    },
+  },
+
+  // NestJS injeta dependências pelo tipo do construtor: esses imports precisam ser de valor.
+  {
+    files: [
+      "src/servidor/**/*.ts",
+      "src/*/boundary/http/**/*.ts",
+      "src/*/infra/**/*.ts",
+      "src/*/*.module.ts",
+    ],
+    languageOptions: {
+      parserOptions: { emitDecoratorMetadata: true, experimentalDecorators: true },
     },
   },
 
@@ -46,9 +68,11 @@ export default defineConfig(
         { type: "web", pattern: "src/web" },
         { type: "entity", pattern: "src/*/entity", capture: ["modulo"] },
         { type: "control", pattern: "src/*/control", capture: ["modulo"] },
-        { type: "boundary", pattern: "src/*/boundary", capture: ["modulo"] },
+        { type: "boundary-http", pattern: "src/*/boundary/http", capture: ["modulo"] },
+        { type: "boundary-web", pattern: "src/*/boundary/web", capture: ["modulo"] },
         { type: "infra", pattern: "src/*/infra", capture: ["modulo"] },
-        // Arquivos na raiz do módulo (src/<modulo>/api.ts): a interface pública do módulo.
+        // Arquivos na raiz do módulo: api.ts (interface pública para os outros módulos)
+        // e <modulo>.module.ts (montagem NestJS do módulo).
         { type: "api", pattern: "src/*", capture: ["modulo"] },
       ],
     },
@@ -80,14 +104,43 @@ export default defineConfig(
               },
             },
             {
+              // api.ts só deve reexportar entity/control; o <modulo>.module.ts liga boundary e infra.
               from: { element: { type: "api" } },
-              allow: { to: { element: { types: ["entity", "control"], captured: mesmoModulo } } },
+              allow: {
+                to: {
+                  element: {
+                    types: ["entity", "control", "boundary-http", "infra"],
+                    captured: mesmoModulo,
+                  },
+                },
+              },
             },
             {
-              from: { element: { type: "boundary" } },
+              // Fronteira HTTP (NestJS): pode usar os decorators de autenticação do servidor.
+              from: { element: { type: "boundary-http" } },
               allow: {
                 to: [
-                  { element: { types: ["entity", "control", "boundary"], captured: mesmoModulo } },
+                  {
+                    element: {
+                      types: ["entity", "control", "boundary-http"],
+                      captured: mesmoModulo,
+                    },
+                  },
+                  { element: { type: "servidor" } },
+                ],
+              },
+            },
+            {
+              // Telas: nunca importam código do servidor (iria parar no navegador).
+              from: { element: { type: "boundary-web" } },
+              allow: {
+                to: [
+                  {
+                    element: {
+                      types: ["entity", "control", "boundary-web"],
+                      captured: mesmoModulo,
+                    },
+                  },
                   { element: { type: "web" } },
                 ],
               },
@@ -103,11 +156,11 @@ export default defineConfig(
             },
             {
               from: { element: { type: "servidor" } },
-              allow: { to: { element: { types: ["servidor", "boundary", "infra", "control"] } } },
+              allow: { to: { element: { types: ["servidor", "api"] } } },
             },
             {
               from: { element: { type: "web" } },
-              allow: { to: { element: { types: ["web", "boundary"] } } },
+              allow: { to: { element: { types: ["web", "boundary-web"] } } },
             },
           ],
         },
@@ -128,10 +181,9 @@ export default defineConfig(
                 "react",
                 "react-*",
                 "react/*",
-                "fastify",
                 "pg",
-                "drizzle-orm",
-                "drizzle-orm/*",
+                "@nestjs/*",
+                "@prisma/*",
                 "@aws-sdk/*",
                 "node:*",
               ],
@@ -142,6 +194,12 @@ export default defineConfig(
         },
       ],
     },
+  },
+
+  // Testes de carga (k6): JavaScript executado pelo k6, com variáveis globais próprias.
+  {
+    files: ["testes/carga/**/*.js"],
+    languageOptions: { globals: { __ENV: "readonly", __VU: "readonly", __ITER: "readonly" } },
   },
 
   prettier,

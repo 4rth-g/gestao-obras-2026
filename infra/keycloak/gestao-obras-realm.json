@@ -1,0 +1,107 @@
+{
+  "realm": "gestao-obras",
+  "enabled": true,
+  "displayName": "Gestão de Obras (desenvolvimento)",
+  "internationalizationEnabled": true,
+  "supportedLocales": ["pt-BR"],
+  "defaultLocale": "pt-BR",
+  "loginTheme": "keycloak",
+  "accessTokenLifespan": 900,
+  "sslRequired": "none",
+  "roles": {
+    "realm": [
+      {
+        "name": "administrador",
+        "description": "Perfil de acesso Administrador (ERS)"
+      },
+      {
+        "name": "gestor",
+        "description": "Perfil de acesso Gestor (ERS)"
+      },
+      {
+        "name": "padrao",
+        "description": "Perfil de acesso Padrão (ERS)"
+      }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "gestao-obras-web",
+      "name": "Telas do Sistema Web de Gestão de Obras",
+      "enabled": true,
+      "publicClient": true,
+      "protocol": "openid-connect",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": true,
+      "implicitFlowEnabled": false,
+      "redirectUris": ["http://localhost:5173/*", "http://localhost:8088/*"],
+      "webOrigins": ["http://localhost:5173", "http://localhost:8088"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:5173/*##http://localhost:8088/*"
+      },
+      "protocolMappers": [
+        {
+          "name": "audiencia-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "gestao-obras-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "admin.dev",
+      "enabled": true,
+      "email": "admin.dev@exemplo.test",
+      "emailVerified": true,
+      "firstName": "Ana",
+      "lastName": "Administradora",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "senha-dev",
+          "temporary": false
+        }
+      ],
+      "realmRoles": ["administrador"]
+    },
+    {
+      "username": "gestor.dev",
+      "enabled": true,
+      "email": "gestor.dev@exemplo.test",
+      "emailVerified": true,
+      "firstName": "Gabriel",
+      "lastName": "Gestor",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "senha-dev",
+          "temporary": false
+        }
+      ],
+      "realmRoles": ["gestor"]
+    },
+    {
+      "username": "padrao.dev",
+      "enabled": true,
+      "email": "padrao.dev@exemplo.test",
+      "emailVerified": true,
+      "firstName": "Paula",
+      "lastName": "Padrão",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "senha-dev",
+          "temporary": false
+        }
+      ],
+      "realmRoles": ["padrao"]
+    }
+  ]
+}

@@ -10,3 +10,8 @@ minimumReleaseAge: 4320
 # Pacotes autorizados a rodar scripts de instalação (o pnpm bloqueia os demais).
 allowBuilds:
   esbuild: true
+  prisma: true
+  "@prisma/engines": true
+  # bloqueados de propósito: telemetria do Swagger UI e watcher nativo opcional
+  "@scarf/scarf": false
+  "@parcel/watcher": false

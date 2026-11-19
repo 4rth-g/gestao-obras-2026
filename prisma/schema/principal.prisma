@@ -1,0 +1,13 @@
+// Configuração geral do Prisma. Cada módulo declara seus modelos em prisma/schema/<modulo>.prisma.
+// Depois de alterar um modelo: pnpm db:migrate --name descricao-curta
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../../src/servidor/prisma/gerado"
+  moduleFormat        = "esm"
+  importFileExtension = "ts"
+}
+
+datasource db {
+  provider = "postgresql"
+}

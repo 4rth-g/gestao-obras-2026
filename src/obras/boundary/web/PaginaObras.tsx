@@ -40,6 +40,11 @@ export function PaginaObras() {
       case "FalhaAoGravar":
         setAviso("Não foi possível gravar. Nada foi salvo; tente de novo.");
         break;
+      case "SemPermissao":
+        setAviso(
+          "Seu perfil de acesso não permite cadastrar obras (exige Gestor ou Administrador).",
+        );
+        break;
     }
   }
 

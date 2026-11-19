@@ -1,11 +1,13 @@
-# Serviços de apoio do ambiente de desenvolvimento (figura 42 da P2):
-# PostgreSQL com dados sintéticos e armazenamento compatível com S3.
+# Serviços de apoio do ambiente de desenvolvimento (figura 42 da P2 e Plano de Projeto, cap. 5):
+# PostgreSQL com dados sintéticos, armazenamento compatível com S3 e Keycloak (OIDC).
+# O Nginx só sobe no perfil "implantacao" (pnpm implantacao:local).
+# Versão do PostgreSQL conforme o Plano de Projeto (cap. 5).
 # Subir:  pnpm infra:up      Parar: pnpm infra:down      Apagar dados: pnpm infra:reset
 # As versões das imagens são fixas para que todos tenham o mesmo ambiente.
 
 services:
   postgres:
-    image: postgres:18.7-alpine
+    image: postgres:17.12-alpine
     environment:
       POSTGRES_USER: obras
       POSTGRES_PASSWORD: obras
@@ -13,7 +15,7 @@ services:
     ports:
       - "5432:5432"
     volumes:
-      - postgres-dados:/var/lib/postgresql
+      - postgres-dados-17:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U obras -d gestao_obras"]
       interval: 5s
@@ -29,6 +31,29 @@ services:
       - s3-dados:/data
       - ./infra/seaweedfs/s3.json:/etc/seaweedfs/s3.json:ro
 
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    command: start-dev --import-realm
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_HEALTH_ENABLED: "true"
+    ports:
+      - "8080:8080"
+    volumes:
+      # Realm de desenvolvimento com os perfis de acesso da ERS e usuários de teste.
+      - ./infra/keycloak:/opt/keycloak/data/import:ro
+
+  nginx:
+    image: nginx:1.28.3-alpine
+    profiles: ["implantacao"]
+    # Rede do host: o Nginx alcança a API em 127.0.0.1:3000 sem expô-la para a rede
+    # (funciona no Docker Engine do Linux/WSL2, como no Plano de Projeto). Porta 8088.
+    network_mode: host
+    volumes:
+      - ./dist/web:/usr/share/nginx/html:ro
+      - ./infra/nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+
 volumes:
-  postgres-dados:
+  postgres-dados-17:
   s3-dados:

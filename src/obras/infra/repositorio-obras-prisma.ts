@@ -1,0 +1,49 @@
+import { Injectable } from "@nestjs/common";
+import { PrismaService } from "../../servidor/prisma.service.ts";
+import type { RepositorioObras } from "../control/repositorio-obras.ts";
+import type { DadosObra, Obra, TipoObra } from "../entity/esquema-obra.ts";
+
+/** "2027-01-10" ↔ Date (campos @db.Date não têm hora; usa-se UTC para não mudar de dia). */
+const paraData = (iso: string) => new Date(`${iso}T00:00:00Z`);
+const paraIso = (data: Date) => data.toISOString().slice(0, 10);
+
+/** Implementação do RepositorioObras com PostgreSQL (Prisma). */
+@Injectable()
+export class RepositorioObrasPrisma implements RepositorioObras {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async existeAtivaComNome(nome: string): Promise<boolean> {
+    return (await this.prisma.cliente.obra.count({ where: { nome } })) > 0;
+  }
+
+  async cadastrar(dados: DadosObra): Promise<string> {
+    return this.prisma.cliente.$transaction(async (tx) => {
+      const total = await tx.obra.count();
+      const codigo = `OBR-${String(total + 1).padStart(5, "0")}`;
+      await tx.obra.create({
+        data: {
+          ...dados,
+          codigo,
+          inicioPrevisto: paraData(dados.inicioPrevisto),
+          terminoPrevisto: paraData(dados.terminoPrevisto),
+          descricao: dados.descricao ?? null,
+        },
+      });
+      return codigo;
+    });
+  }
+
+  async listar(): Promise<Obra[]> {
+    const linhas = await this.prisma.cliente.obra.findMany({ orderBy: { codigo: "asc" } });
+    return linhas.map((l) => ({
+      codigo: l.codigo,
+      nome: l.nome,
+      tipo: l.tipo as TipoObra,
+      cidade: l.cidade,
+      uf: l.uf as Obra["uf"],
+      inicioPrevisto: paraIso(l.inicioPrevisto),
+      terminoPrevisto: paraIso(l.terminoPrevisto),
+      ...(l.descricao ? { descricao: l.descricao } : {}),
+    }));
+  }
+}

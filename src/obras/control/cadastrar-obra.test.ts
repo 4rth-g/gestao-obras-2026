@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "@jest/globals";
 import type { DadosObra, Obra } from "../entity/esquema-obra.ts";
 import { cadastrarObra } from "./cadastrar-obra.ts";
 import type { RepositorioObras } from "./repositorio-obras.ts";

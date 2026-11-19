@@ -1,0 +1,19 @@
+{
+  // Compila a API (NestJS) para dist/api. Usado por "pnpm dev:api", "pnpm build" e "pnpm start".
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "lib": ["ES2024"],
+    "types": ["node"],
+    "jsx": "preserve",
+    "noEmit": false,
+    "allowImportingTsExtensions": false,
+    "rewriteRelativeImportExtensions": true,
+    "outDir": "dist/api",
+    "rootDir": "src",
+    "sourceMap": true
+  },
+  "include": ["src"],
+  "exclude": ["src/web", "src/*/boundary/web", "src/**/*.test.ts", "src/**/*.test.tsx"]
+}

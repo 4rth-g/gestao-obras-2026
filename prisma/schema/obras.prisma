@@ -1,0 +1,15 @@
+// Módulo Obras e Projetos — mapeamento objeto-relacional da classe Obra (Anexo A da P2).
+
+model Obra {
+  codigo          String   @id @db.VarChar(20)
+  nome            String   @db.VarChar(120)
+  tipo            String   @db.VarChar(20)
+  cidade          String   @db.VarChar(120)
+  uf              String   @db.Char(2)
+  inicioPrevisto  DateTime @map("inicio_previsto") @db.Date
+  terminoPrevisto DateTime @map("termino_previsto") @db.Date
+  descricao       String?
+  criadaEm        DateTime @default(now()) @map("criada_em") @db.Timestamptz
+
+  @@map("obra")
+}

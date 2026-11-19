@@ -1,0 +1,43 @@
+import { describe, expect, it } from "@jest/globals";
+import { ConflictException } from "@nestjs/common";
+import { Test } from "@nestjs/testing";
+import type { DadosObra, Obra } from "../../entity/esquema-obra.ts";
+import { REPOSITORIO_OBRAS, type RepositorioObras } from "../../control/repositorio-obras.ts";
+import { ObrasController } from "./obras.controller.ts";
+
+function repositorioEmMemoria(): RepositorioObras {
+  const obras: Obra[] = [];
+  return {
+    existeAtivaComNome: async (nome) => obras.some((o) => o.nome === nome),
+    cadastrar: async (dados: DadosObra) => {
+      const codigo = `OBR-${obras.length + 1}`;
+      obras.push({ ...dados, codigo });
+      return codigo;
+    },
+    listar: async () => obras,
+  };
+}
+
+const corpo = {
+  nome: "Residencial Jardim Rosa",
+  tipo: "residencial",
+  cidade: "Aracaju",
+  uf: "SE",
+  inicioPrevisto: "2027-01-10",
+  terminoPrevisto: "2027-12-20",
+};
+
+describe("ObrasController", () => {
+  it("cadastra, lista e recusa nome repetido com 409", async () => {
+    // O módulo de teste troca o repositório Prisma por um em memória: sem banco.
+    const modulo = await Test.createTestingModule({
+      controllers: [ObrasController],
+      providers: [{ provide: REPOSITORIO_OBRAS, useValue: repositorioEmMemoria() }],
+    }).compile();
+    const controller = modulo.get(ObrasController);
+
+    expect(await controller.cadastrar(corpo)).toEqual({ tipo: "Cadastrada", codigo: "OBR-1" });
+    expect(await controller.listar()).toHaveLength(1);
+    await expect(controller.cadastrar(corpo)).rejects.toBeInstanceOf(ConflictException);
+  });
+});

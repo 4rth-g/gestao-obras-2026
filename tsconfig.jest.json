@@ -1,0 +1,11 @@
+{
+  // Usado só pelo ts-jest: transpila cada arquivo isoladamente (sem conferir tipos;
+  // isso é papel do "pnpm typecheck").
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "module": "esnext",
+    "types": ["node"],
+    "isolatedModules": true,
+    "esModuleInterop": true
+  }
+}

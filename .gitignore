@@ -2,7 +2,12 @@
 node_modules/
 dist/
 coverage/
+playwright-report/
+test-results/
 *.tsbuildinfo
+
+# cliente do Prisma (gerado no pnpm install)
+src/servidor/prisma/gerado/
 .vite/
 
 # configuração local e segredos — nunca versionar
