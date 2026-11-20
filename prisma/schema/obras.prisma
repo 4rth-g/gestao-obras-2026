@@ -1,15 +1,38 @@
 // Módulo Obras e Projetos — mapeamento objeto-relacional da classe Obra (Anexo A da P2).
 
 model Obra {
-  codigo          String   @id @db.VarChar(20)
-  nome            String   @db.VarChar(120)
-  tipo            String   @db.VarChar(20)
-  cidade          String   @db.VarChar(120)
-  uf              String   @db.Char(2)
-  inicioPrevisto  DateTime @map("inicio_previsto") @db.Date
-  terminoPrevisto DateTime @map("termino_previsto") @db.Date
-  descricao       String?
-  criadaEm        DateTime @default(now()) @map("criada_em") @db.Timestamptz
+  eventosControlePlanejamento EventoControlePlanejamento[]
+  linhasBase                  LinhaBase[]
+  dependencias                Dependencia[]
+  marcos                      Marco[]
+  codigo                      String                       @id @db.VarChar(20)
+  nome                        String                       @db.VarChar(120)
+  tipo                        String                       @db.VarChar(20)
+  cidade                      String                       @db.VarChar(120)
+  uf                          String                       @db.Char(2)
+  inicioPrevisto              DateTime                     @map("inicio_previsto") @db.Date
+  terminoPrevisto             DateTime                     @map("termino_previsto") @db.Date
+  descricao                   String?
+  situacao                    String                       @default("Em planejamento") @db.VarChar(30)
+  vinculos                    VinculoObra[]
+  etapas                      Etapa[]
+  sequenciaAtividade          SequenciaAtividade?
+  sequenciaEtapa              SequenciaEtapa?
+  historicoPlano              HistoricoPlano[]
+  criadaEm                    DateTime                     @default(now()) @map("criada_em") @db.Timestamptz
 
   @@map("obra")
+}
+
+// usuarioId é o sub do Keycloak; perfis globais não são duplicados aqui.
+model VinculoObra {
+  id         String    @id @default(uuid()) @db.Uuid
+  obraCodigo String    @map("obra_codigo") @db.VarChar(20)
+  usuarioId  String    @map("usuario_id") @db.Uuid
+  papel      String    @db.VarChar(40)
+  revogadoEm DateTime? @map("revogado_em") @db.Timestamptz
+  obra       Obra      @relation(fields: [obraCodigo], references: [codigo], onDelete: Restrict)
+
+  @@index([obraCodigo, usuarioId])
+  @@map("vinculo_obra")
 }

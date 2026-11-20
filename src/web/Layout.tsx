@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { Link, Outlet } from "react-router";
 import { useAuth } from "react-oidc-context";
 
@@ -22,8 +23,11 @@ export function Layout() {
     <>
       <header>
         <nav aria-label="Módulos">
-          <Link to="/">Início</Link> · <Link to="/obras">Obras</Link>
-          {/* cada módulo acrescenta seu link aqui */}
+          <Link to="/">Início</Link> · <Link to="/obras">Obras</Link>·{" "}
+          <Link to="/planejamento">Planejamento</Link> · <Link to="/marcos">Marcos</Link> ·{" "}
+          <Link to="/dependencias">Dependências</Link> ·{" "}
+          <Link to="/linhas-base">Linhas de base</Link> · <Link to="/execucao">Execução</Link> ·{" "}
+          <Link to="/historico">Histórico</Link>
         </nav>
         <p>
           {auth.user?.profile.name}{" "}
@@ -33,7 +37,9 @@ export function Layout() {
         </p>
       </header>
       <main>
-        <Outlet />
+        <Suspense fallback={<p role="status">Carregando página…</p>}>
+          <Outlet />
+        </Suspense>
       </main>
     </>
   );
