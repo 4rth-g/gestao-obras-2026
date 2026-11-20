@@ -86,7 +86,8 @@ src/
     infra/           repositórios com Prisma
     api.ts           o que o módulo oferece aos outros módulos
     obras.module.ts  montagem NestJS do módulo (controllers e repositórios)
-  planejamento/  controle/  compras/  materiais/  pessoas/  ferramentas/  orcamento/
+  planejamento/      planejamento e execução (NestJS, Prisma, React)
+  controle/  compras/  materiais/  pessoas/  ferramentas/  orcamento/
                      mesma estrutura, ainda vazia
 prisma/schema/       modelos do banco, um arquivo por módulo
 prisma/migrations/   migrations geradas (versionadas)
@@ -97,3 +98,22 @@ docker-compose.yml   PostgreSQL, S3 e Keycloak locais; Nginx no perfil "implanta
 ```
 
 Antes de programar, leia o **[CONTRIBUTING.md](CONTRIBUTING.md)**: regras das camadas, login e permissões, dependências e fluxo no Git.
+
+## Planejamento e Execução
+
+Após o login, acesse **Planejamento** no menu. O módulo oferece gestão de
+Etapas, Atividades, Marcos e dependências; aprovação e comparação de linhas de
+base; acompanhamento do progresso, cronograma em lista e barras, indicadores e
+histórico. As permissões dependem do perfil e do vínculo com a Obra.
+
+Consulte [docs/planejamento.md](docs/planejamento.md) para regras e orientações,
+e [docs/integracao-planejamento.md](docs/integracao-planejamento.md) para os
+contratos com os demais módulos. Produtores de Controle, fornecedores de recursos
+e consumidores das consultas públicas ainda precisam ser conectados.
+
+Com os serviços locais disponíveis, execute `bash scripts/revisar-planejamento.sh`
+para validar o projeto. O roteiro aplica migrations pendentes e usa o banco
+configurado em `.env`; os testes de ponta a ponta criam dados nesse banco.
+A regressão de 20/11/2026 passou com 443 testes Jest, 125 testes nativos com
+PostgreSQL real e 35 cenários Playwright. Esses resultados são locais; a carga
+concorrente em homologação e as integrações reais permanecem pendentes.
