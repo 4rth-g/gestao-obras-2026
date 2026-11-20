@@ -7,7 +7,7 @@
 
 services:
   postgres:
-    image: postgres:17.12-alpine
+    image: docker.io/library/postgres:17.12-alpine
     environment:
       POSTGRES_USER: obras
       POSTGRES_PASSWORD: obras
@@ -23,13 +23,13 @@ services:
       retries: 10
 
   s3:
-    image: chrislusf/seaweedfs:4.54
+    image: docker.io/chrislusf/seaweedfs:4.54
     command: server -dir=/data -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json
     ports:
       - "8333:8333"
     volumes:
       - s3-dados:/data
-      - ./infra/seaweedfs/s3.json:/etc/seaweedfs/s3.json:ro
+      - ./infra/seaweedfs/s3.json:/etc/seaweedfs/s3.json:ro,Z
 
   keycloak:
     image: quay.io/keycloak/keycloak:26.8.2
@@ -42,10 +42,10 @@ services:
       - "8080:8080"
     volumes:
       # Realm de desenvolvimento com os perfis de acesso da ERS e usuários de teste.
-      - ./infra/keycloak:/opt/keycloak/data/import:ro
+      - ./infra/keycloak:/opt/keycloak/data/import:ro,Z
 
   nginx:
-    image: nginx:1.28.3-alpine
+    image: docker.io/library/nginx:1.28.3-alpine
     profiles: ["implantacao"]
     # Rede do host: o Nginx alcança a API em 127.0.0.1:3000 sem expô-la para a rede
     # (funciona no Docker Engine do Linux/WSL2, como no Plano de Projeto). Porta 8088.

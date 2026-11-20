@@ -8,7 +8,7 @@ export default defineConfig({
   server: {
     port: 5173,
     // Em desenvolvimento, /api vai para a API NestJS.
-    proxy: { "/api": `http://localhost:${portaApi}` },
+    proxy: { "/api": `http://127.0.0.1:${portaApi}` },
   },
   build: { outDir: "dist/web" },
 });
