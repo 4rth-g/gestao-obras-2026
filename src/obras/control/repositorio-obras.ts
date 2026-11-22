@@ -9,6 +9,6 @@ export const REPOSITORIO_OBRAS = Symbol("RepositorioObras");
 
 export interface RepositorioObras {
   existeAtivaComNome(nome: string): Promise<boolean>;
-  cadastrar(dados: DadosObra): Promise<string>;
+  cadastrar(dados: DadosObra, gestorId: string): Promise<string>;
   listar(): Promise<Obra[]>;
 }

@@ -1,5 +1,6 @@
 import type { ErrosDeCampo } from "../../compartilhado/erros-de-campo.ts";
 import { camposInvalidos, falha } from "../../compartilhado/resultado.ts";
+import type { UsuarioAutenticado } from "../../compartilhado/usuario.ts";
 import { esquemaObra } from "../entity/esquema-obra.ts";
 import type { RepositorioObras } from "./repositorio-obras.ts";
 
@@ -13,18 +14,20 @@ export type ResultadoCadastro =
 /** UC-OBR-01 Cadastrar obra: valida, confere o nome e grava. */
 export async function cadastrarObra(
   obras: RepositorioObras,
+  usuario: UsuarioAutenticado,
   entrada: unknown,
 ): Promise<ResultadoCadastro> {
+  const usuarioId = usuario.id;
+
   const validacao = esquemaObra.safeParse(entrada); // A1
   if (!validacao.success) {
     return camposInvalidos(validacao.error);
   }
-
   const dados = validacao.data;
   if (await obras.existeAtivaComNome(dados.nome)) return { tipo: "NomeEmUso", nome: dados.nome }; // A2
 
   try {
-    const codigo = await obras.cadastrar(dados);
+    const codigo = await obras.cadastrar(dados, usuarioId);
     return { tipo: "Cadastrada", codigo };
   } catch {
     return falha("FalhaAoGravar"); // E1

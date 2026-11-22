@@ -1,15 +1,16 @@
 import { describe, expect, it } from "@jest/globals";
 import { ConflictException } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
-import type { DadosObra, Obra } from "../../entity/esquema-obra.ts";
+import type { UsuarioAutenticado } from "../../../compartilhado/usuario.ts";
 import { REPOSITORIO_OBRAS, type RepositorioObras } from "../../control/repositorio-obras.ts";
+import type { DadosObra, Obra } from "../../entity/esquema-obra.ts";
 import { ObrasController } from "./obras.controller.ts";
 
 function repositorioEmMemoria(): RepositorioObras {
   const obras: Obra[] = [];
   return {
     existeAtivaComNome: async (nome) => obras.some((o) => o.nome === nome),
-    cadastrar: async (dados: DadosObra) => {
+    cadastrar: async (dados: DadosObra, _gestorId: string) => {
       const codigo = `OBR-${obras.length + 1}`;
       obras.push({ ...dados, codigo });
       return codigo;
@@ -17,6 +18,13 @@ function repositorioEmMemoria(): RepositorioObras {
     listar: async () => obras,
   };
 }
+
+const usuarioTeste: UsuarioAutenticado = {
+  id: "USR-1",
+  nome: "Gestor Teste",
+  email: "gestor.teste@example.com",
+  perfis: ["gestor"],
+};
 
 const corpo = {
   nome: "Residencial Jardim Rosa",
@@ -36,8 +44,13 @@ describe("ObrasController", () => {
     }).compile();
     const controller = modulo.get(ObrasController);
 
-    expect(await controller.cadastrar(corpo)).toEqual({ tipo: "Cadastrada", codigo: "OBR-1" });
+    expect(await controller.cadastrar(corpo, usuarioTeste)).toEqual({
+      tipo: "Cadastrada",
+      codigo: "OBR-1",
+    });
     expect(await controller.listar()).toHaveLength(1);
-    await expect(controller.cadastrar(corpo)).rejects.toBeInstanceOf(ConflictException);
+    await expect(controller.cadastrar(corpo, usuarioTeste)).rejects.toBeInstanceOf(
+      ConflictException,
+    );
   });
 });

@@ -16,7 +16,7 @@ export class RepositorioObrasPrisma implements RepositorioObras {
     return (await this.prisma.cliente.obra.count({ where: { nome } })) > 0;
   }
 
-  async cadastrar(dados: DadosObra): Promise<string> {
+  async cadastrar(dados: DadosObra, gestorId: string): Promise<string> {
     return this.prisma.cliente.$transaction(async (tx) => {
       const total = await tx.obra.count();
       const codigo = `OBR-${String(total + 1).padStart(5, "0")}`;
@@ -28,6 +28,9 @@ export class RepositorioObrasPrisma implements RepositorioObras {
           terminoPrevisto: paraData(dados.terminoPrevisto),
           descricao: dados.descricao ?? null,
         },
+      });
+      await tx.vinculoObra.create({
+        data: { obraCodigo: codigo, usuarioId: gestorId, papel: "Gestor da obra" },
       });
       return codigo;
     });
