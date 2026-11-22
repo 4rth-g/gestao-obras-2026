@@ -5,12 +5,12 @@ export { TIPOS_OBRA, type Obra, type TipoObra } from "./entity/esquema-obra.ts";
 
 export {
   CONSULTA_OBRAS_PLANEJAMENTO,
-  SITUACOES_OBRA,
   PAPEIS_OBRA,
+  SITUACOES_OBRA,
   type ConsultaObrasPlanejamento,
   type ContextoObraPlanejamento,
-  type SituacaoObra,
   type PapelObra,
+  type SituacaoObra,
 } from "./control/contexto-planejamento.ts";
 
 export type {
