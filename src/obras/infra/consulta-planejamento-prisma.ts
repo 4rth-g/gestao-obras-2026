@@ -1,0 +1,105 @@
+import { Injectable } from "@nestjs/common";
+import type { UsuarioAutenticado } from "../../compartilhado/usuario.ts";
+import { PrismaService } from "../../servidor/prisma.service.ts";
+import {
+  SITUACOES_OBRA,
+  PAPEIS_OBRA,
+  type ConsultaObrasPlanejamento,
+  type ContextoObraPlanejamento,
+  type SituacaoObra,
+  type PapelObra,
+} from "../control/contexto-planejamento.ts";
+
+/** Fonte oficial de Obras; compartilha a transação aberta pelo cadastro de Etapa. */
+@Injectable()
+export class ConsultaPlanejamentoPrisma implements ConsultaObrasPlanejamento {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async consultarContexto(
+    codigo: string,
+    usuario: UsuarioAutenticado,
+    bloquear: boolean,
+  ): Promise<ContextoObraPlanejamento | undefined> {
+    if (!usuario.id) return undefined;
+    const banco = this.prisma.executor;
+    // Serializa alterações do plano por Obra e protege datas/situação até o commit.
+    if (bloquear) {
+      await banco.$queryRaw`SELECT codigo FROM obra WHERE codigo = ${codigo} FOR UPDATE`;
+      await banco.$queryRaw`SELECT id FROM vinculo_obra WHERE obra_codigo = ${codigo} AND usuario_id = ${usuario.id} AND revogado_em IS NULL FOR SHARE`;
+    }
+    const obra = await banco.obra.findUnique({
+      where: { codigo },
+      include: { vinculos: { where: { usuarioId: usuario.id, revogadoEm: null } } },
+    });
+    return obra ? this.montarContexto(obra, usuario) : undefined;
+  }
+
+  private montarContexto(
+    obra: {
+      codigo: string;
+      nome: string;
+      inicioPrevisto: Date;
+      terminoPrevisto: Date;
+      situacao: string;
+      vinculos: readonly { papel: string }[];
+    },
+    usuario: UsuarioAutenticado,
+  ): ContextoObraPlanejamento | undefined {
+    if (!usuario.id) return undefined;
+    if (!(SITUACOES_OBRA as readonly string[]).includes(obra.situacao))
+      throw new Error("Situação de Obra desconhecida.");
+    if (obra.vinculos.some((v) => !(PAPEIS_OBRA as readonly string[]).includes(v.papel)))
+      throw new Error("Papel de Obra desconhecido.");
+    const administrador = usuario.perfis.includes("administrador");
+    if (!administrador && obra.vinculos.length === 0) return undefined;
+    return {
+      codigo: obra.codigo,
+      nome: obra.nome,
+      inicioPrevisto: obra.inicioPrevisto.toISOString().slice(0, 10),
+      terminoPrevisto: obra.terminoPrevisto.toISOString().slice(0, 10),
+      situacao: obra.situacao as SituacaoObra,
+      usuario: {
+        id: usuario.id,
+        ativo: true,
+        administrador,
+        gestor: usuario.perfis.includes("gestor"),
+      },
+      papeis: obra.vinculos.map((v) => v.papel as PapelObra),
+    };
+  }
+
+  async listarResponsaveis(codigo: string, bloquear: boolean) {
+    const banco = this.prisma.executor;
+    if (bloquear)
+      await banco.$queryRaw`SELECT id FROM vinculo_obra WHERE obra_codigo = ${codigo} AND revogado_em IS NULL FOR SHARE`;
+    const vinculos = await banco.vinculoObra.findMany({
+      where: { obraCodigo: codigo, revogadoEm: null },
+      orderBy: [{ usuarioId: "asc" }, { papel: "asc" }],
+    });
+    const usuarios = new Map<string, PapelObra[]>();
+    for (const vinculo of vinculos) {
+      if (!(PAPEIS_OBRA as readonly string[]).includes(vinculo.papel))
+        throw new Error("Papel de Obra desconhecido.");
+      const papeis = usuarios.get(vinculo.usuarioId) ?? [];
+      papeis.push(vinculo.papel as PapelObra);
+      usuarios.set(vinculo.usuarioId, papeis);
+    }
+    return [...usuarios].map(([id, papeis]) => ({ id, papeis }));
+  }
+
+  async listarContextos(usuario: UsuarioAutenticado): Promise<readonly ContextoObraPlanejamento[]> {
+    if (!usuario.id) return [];
+    const obras = await this.prisma.executor.obra.findMany({
+      where: usuario.perfis.includes("administrador")
+        ? {}
+        : { vinculos: { some: { usuarioId: usuario.id, revogadoEm: null } } },
+      orderBy: { codigo: "asc" },
+      include: { vinculos: { where: { usuarioId: usuario.id, revogadoEm: null } } },
+    });
+    // Lê Obras e vínculos em lote, sem uma nova consulta por Obra.
+    const contextos = obras.map((obra) => this.montarContexto(obra, usuario));
+    return contextos.filter(
+      (contexto): contexto is ContextoObraPlanejamento => contexto !== undefined,
+    );
+  }
+}

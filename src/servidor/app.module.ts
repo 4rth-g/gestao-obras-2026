@@ -1,3 +1,4 @@
+import { PlanejamentoModule } from "../planejamento/planejamento.module.ts";
 import { Module } from "@nestjs/common";
 import { ObrasModule } from "../obras/obras.module.ts";
 import { AutenticacaoModule } from "./autenticacao/autenticacao.module.ts";
@@ -10,7 +11,8 @@ import { SaudeController } from "./saude.controller.ts";
     InfraestruturaModule,
     AutenticacaoModule,
     ObrasModule,
-    // PlanejamentoModule, ComprasModule, …
+    PlanejamentoModule,
+    // ComprasModule, …
   ],
   controllers: [SaudeController],
 })

@@ -1,4 +1,38 @@
-// Módulo Planejamento e Execução: o que ele oferece aos outros módulos.
-// Outros módulos importam SÓ este arquivo. Veja src/obras/ como exemplo de módulo completo.
+// Contrato público inicial. Regras puras não substituem casos de uso com autorização e persistência.
+export type {
+  Atividade,
+  AtualizacaoProgresso,
+  ComandoProgresso,
+  ContextoValidacaoPlano,
+  DataISO,
+  Dependencia,
+  Etapa,
+  LinhaBase,
+  Marco,
+  PlanoExecucao,
+  ProblemaPlano,
+  SituacaoAtividade,
+} from "./entity/tipos.ts";
 
-export {};
+export { calcularIndicadoresPlano } from "./entity/progresso.ts";
+
+export {
+  REGISTRO_REFERENCIAS_ETAPA,
+  type RegistroReferenciasEtapa,
+  type ReferenciaEtapa,
+} from "./control/referencias-etapa.ts";
+
+export { CONSULTA_PLANEJAMENTO, type ConsultaPlanejamento } from "./control/consulta-publica.ts";
+export {
+  RECEBIMENTO_CONTROLE_PLANEJAMENTO,
+  FONTES_DISPONIBILIDADE_PLANEJAMENTO,
+  type RecebimentoControlePlanejamento,
+  type FonteDisponibilidade,
+  type PedidoDisponibilidade,
+} from "./control/contratos-integracao.ts";
+export type {
+  EventoControle,
+  ConfirmacaoEvento,
+  ImpedimentoRecurso,
+  OrigemRecursos,
+} from "./entity/esquema-integracao.ts";

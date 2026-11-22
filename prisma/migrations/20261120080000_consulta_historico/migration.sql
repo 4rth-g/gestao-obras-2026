@@ -1,0 +1,2 @@
+CREATE INDEX historico_plano_obra_codigo_instante_id_idx ON historico_plano(obra_codigo,instante,id);
+DROP INDEX historico_plano_obra_codigo_instante_idx;
