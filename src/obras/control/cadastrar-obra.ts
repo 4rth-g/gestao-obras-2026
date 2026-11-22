@@ -1,4 +1,5 @@
-import { paraErrosDeCampo, type ErrosDeCampo } from "../../compartilhado/erros-de-campo.ts";
+import type { ErrosDeCampo } from "../../compartilhado/erros-de-campo.ts";
+import { camposInvalidos, falha } from "../../compartilhado/resultado.ts";
 import { esquemaObra } from "../entity/esquema-obra.ts";
 import type { RepositorioObras } from "./repositorio-obras.ts";
 
@@ -16,7 +17,7 @@ export async function cadastrarObra(
 ): Promise<ResultadoCadastro> {
   const validacao = esquemaObra.safeParse(entrada); // A1
   if (!validacao.success) {
-    return { tipo: "CamposInvalidos", erros: paraErrosDeCampo(validacao.error) };
+    return camposInvalidos(validacao.error);
   }
 
   const dados = validacao.data;
@@ -26,6 +27,6 @@ export async function cadastrarObra(
     const codigo = await obras.cadastrar(dados);
     return { tipo: "Cadastrada", codigo };
   } catch {
-    return { tipo: "FalhaAoGravar" }; // E1
+    return falha("FalhaAoGravar"); // E1
   }
 }
