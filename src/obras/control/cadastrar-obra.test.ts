@@ -8,7 +8,7 @@ import type { RepositorioObras } from "./repositorio-obras.ts";
 function repositorioEmMemoria(): RepositorioObras {
   const obras: Obra[] = [];
   return {
-    existeAtivaComNome: async (nome) => obras.some((o) => o.nome === nome),
+    existeAtivaComNome: async (nome) => obras.some((obra) => obra.nome === nome),
     cadastrar: async (dados: DadosObra) => {
       const codigo = `OBR-${obras.length + 1}`;
       obras.push({ ...dados, codigo });
@@ -43,8 +43,11 @@ describe("cadastrarObra (UC-OBR-01)", () => {
   });
 
   it("A1: devolve os erros por campo", async () => {
-    const r = await cadastrarObra(repositorioEmMemoria(), usuarioTeste, { ...entrada, nome: "" });
-    expect(r.tipo).toBe("CamposInvalidos");
+    const resultado = await cadastrarObra(repositorioEmMemoria(), usuarioTeste, {
+      ...entrada,
+      nome: "",
+    });
+    expect(resultado.tipo).toBe("CamposInvalidos");
   });
 
   it("A2: recusa nome já em uso", async () => {

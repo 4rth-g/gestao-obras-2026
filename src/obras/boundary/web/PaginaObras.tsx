@@ -22,20 +22,20 @@ export function PaginaObras() {
   const cadastro = useMutation({ mutationFn: enviarObra });
 
   async function enviar(dados: DadosObra) {
-    const r = await cadastro.mutateAsync(dados);
-    switch (r.tipo) {
+    const resultado = await cadastro.mutateAsync(dados);
+    switch (resultado.tipo) {
       case "Cadastrada":
-        setAviso(`Obra ${r.codigo} cadastrada.`);
+        setAviso(`Obra ${resultado.codigo} cadastrada.`);
         reset();
         await clienteQuery.invalidateQueries({ queryKey: ["obras"] });
         break;
       case "CamposInvalidos":
-        for (const [campo, mensagem] of Object.entries(r.erros)) {
+        for (const [campo, mensagem] of Object.entries(resultado.erros)) {
           setError(campo as keyof DadosObra, { message: mensagem });
         }
         break;
       case "NomeEmUso":
-        setError("nome", { message: `Já existe uma obra ativa chamada "${r.nome}".` });
+        setError("nome", { message: `Já existe uma obra ativa chamada "${resultado.nome}".` });
         break;
       case "FalhaAoGravar":
         setAviso("Não foi possível gravar. Nada foi salvo; tente de novo.");
@@ -61,8 +61,8 @@ export function PaginaObras() {
         <label>
           Tipo{" "}
           <select {...register("tipo")}>
-            {TIPOS_OBRA.map((t) => (
-              <option key={t}>{t}</option>
+            {TIPOS_OBRA.map((tipo) => (
+              <option key={tipo}>{tipo}</option>
             ))}
           </select>
         </label>
@@ -100,9 +100,9 @@ export function PaginaObras() {
       {consulta.isError && <p role="alert">Não foi possível carregar as obras.</p>}
       {consulta.data && (
         <ul>
-          {consulta.data.map((o) => (
-            <li key={o.codigo}>
-              {o.codigo} — {o.nome} ({o.cidade}/{o.uf})
+          {consulta.data.map((obra) => (
+            <li key={obra.codigo}>
+              {obra.codigo} — {obra.nome} ({obra.cidade}/{obra.uf})
             </li>
           ))}
         </ul>

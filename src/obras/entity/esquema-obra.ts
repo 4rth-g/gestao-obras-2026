@@ -56,7 +56,7 @@ export const esquemaObra = z
     terminoPrevisto: z.iso.date("Data inválida"),
     descricao: z.string().max(2000, "Máximo de 2.000 caracteres").optional(),
   })
-  .refine((o) => o.terminoPrevisto >= o.inicioPrevisto, {
+  .refine((dados) => dados.terminoPrevisto >= dados.inicioPrevisto, {
     message: "O término deve ser igual ou posterior ao início",
     path: ["terminoPrevisto"],
   });
