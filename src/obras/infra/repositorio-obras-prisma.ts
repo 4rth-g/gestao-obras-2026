@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { PrismaService } from "../../servidor/prisma.service.ts";
 import type { RepositorioObras } from "../control/repositorio-obras.ts";
 import type { DadosObra, Obra, TipoObra } from "../entity/esquema-obra.ts";
+import type { UsuarioAutenticado } from "../../compartilhado/usuario.ts";
 
 /** "2027-01-10" ↔ Date (campos @db.Date não têm hora; usa-se UTC para não mudar de dia). */
 const paraData = (iso: string) => new Date(`${iso}T00:00:00Z`);
@@ -37,17 +38,25 @@ export class RepositorioObrasPrisma implements RepositorioObras {
     });
   }
 
-  async listar(): Promise<Obra[]> {
-    const linhas = await this.prisma.cliente.obra.findMany({ orderBy: { codigo: "asc" } });
-    return linhas.map((l) => ({
-      codigo: l.codigo,
-      nome: l.nome,
-      tipo: l.tipo as TipoObra,
-      cidade: l.cidade,
-      uf: l.uf as Obra["uf"],
-      inicioPrevisto: paraIso(l.inicioPrevisto),
-      terminoPrevisto: paraIso(l.terminoPrevisto),
-      ...(l.descricao ? { descricao: l.descricao } : {}),
-    }));
+  async listar(usuario: UsuarioAutenticado): Promise<Obra[]> {
+    const linhas = await this.prisma.cliente.obra.findMany({
+      where: usuario.perfis.includes("administrador")
+        ? {}
+        : { vinculos: { some: { usuarioId: usuario.id, revogadoEm: null } } },
+      orderBy: { nome: "asc" },
+    });
+    return linhas.map(
+      (linha) =>
+        ({
+          codigo: linha.codigo,
+          nome: linha.nome,
+          tipo: linha.tipo as TipoObra,
+          cidade: linha.cidade,
+          uf: linha.uf as Obra["uf"],
+          inicioPrevisto: paraIso(linha.inicioPrevisto),
+          terminoPrevisto: paraIso(linha.terminoPrevisto),
+          ...(linha.descricao ? { descricao: linha.descricao } : {}),
+        }) satisfies Obra,
+    );
   }
 }

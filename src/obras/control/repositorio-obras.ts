@@ -1,4 +1,5 @@
 import type { DadosObra, Obra } from "../entity/esquema-obra.ts";
+import type { UsuarioAutenticado } from "../../compartilhado/usuario.ts";
 
 /**
  * O que o control precisa do banco. A implementação com SQL fica em infra/;
@@ -10,5 +11,5 @@ export const REPOSITORIO_OBRAS = Symbol("RepositorioObras");
 export interface RepositorioObras {
   existeAtivaComNome(nome: string): Promise<boolean>;
   cadastrar(dados: DadosObra, gestorId: string): Promise<string>;
-  listar(): Promise<Obra[]>;
+  listar(usuario: UsuarioAutenticado): Promise<Obra[]>;
 }

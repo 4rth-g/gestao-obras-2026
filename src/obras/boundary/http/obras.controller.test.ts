@@ -9,7 +9,7 @@ import { ObrasController } from "./obras.controller.ts";
 function repositorioEmMemoria(): RepositorioObras {
   const obras: Obra[] = [];
   return {
-    existeAtivaComNome: async (nome) => obras.some((o) => o.nome === nome),
+    existeAtivaComNome: async (nome) => obras.some((obra) => obra.nome === nome),
     cadastrar: async (dados: DadosObra, _gestorId: string) => {
       const codigo = `OBR-${obras.length + 1}`;
       obras.push({ ...dados, codigo });

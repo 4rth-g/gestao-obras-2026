@@ -24,8 +24,8 @@ export class ObrasController {
   constructor(@Inject(REPOSITORIO_OBRAS) private readonly obras: RepositorioObras) {}
 
   @Get()
-  listar() {
-    return this.obras.listar();
+  listar(@UsuarioAtual() usuario: UsuarioAutenticado) {
+    return this.obras.listar(usuario);
   }
 
   @Post()
@@ -33,16 +33,16 @@ export class ObrasController {
   // O schema do OpenAPI sai do mesmo schema Zod usado na tela e no control.
   @ApiBody({ schema: z.toJSONSchema(esquemaObra, { io: "input" }) as object })
   async cadastrar(@Body() corpo: unknown, @UsuarioAtual() usuario: UsuarioAutenticado) {
-    const r = await cadastrarObra(this.obras, usuario, corpo);
-    switch (r.tipo) {
+    const resultado = await cadastrarObra(this.obras, usuario, corpo);
+    switch (resultado.tipo) {
       case "Cadastrada":
-        return r; // 201
+        return resultado; // 201
       case "CamposInvalidos":
-        throw new BadRequestException(r);
+        throw new BadRequestException(resultado);
       case "NomeEmUso":
-        throw new ConflictException(r);
+        throw new ConflictException(resultado);
       case "FalhaAoGravar":
-        throw new InternalServerErrorException(r);
+        throw new InternalServerErrorException(resultado);
     }
   }
 }
