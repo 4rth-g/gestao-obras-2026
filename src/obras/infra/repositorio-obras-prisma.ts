@@ -25,6 +25,7 @@ export class RepositorioObrasPrisma implements RepositorioObras {
           ...dados,
           codigo,
           inicioPrevisto: paraData(dados.inicioPrevisto),
+          gestorId,
           terminoPrevisto: paraData(dados.terminoPrevisto),
           descricao: dados.descricao ?? null,
         },

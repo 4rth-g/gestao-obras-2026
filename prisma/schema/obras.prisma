@@ -4,6 +4,11 @@ model Obra {
   eventosControlePlanejamento EventoControlePlanejamento[]
   linhasBase                  LinhaBase[]
   dependencias                Dependencia[]
+  tecnicoId                   String?                      @map("tecnico_id") @db.Uuid
+  gestorId                    String?                      @map("gestor_id") @db.Uuid
+  inicioReal                  DateTime?                    @map("inicio_real") @db.Date
+  terminoReal                 DateTime?                    @map("termino_real") @db.Date
+  versao                      Int                          @default(0) @db.Integer
   marcos                      Marco[]
   codigo                      String                       @id @db.VarChar(20)
   nome                        String                       @db.VarChar(120)
