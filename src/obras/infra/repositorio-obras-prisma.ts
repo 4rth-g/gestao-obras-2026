@@ -4,6 +4,8 @@ import type { RepositorioObras } from "../control/repositorio-obras.ts";
 import type { DadosObra, Obra, TipoObra } from "../entity/esquema-obra.ts";
 import type { UsuarioAutenticado } from "../../compartilhado/usuario.ts";
 import type { SituacaoObra } from "../entity/situacao-obra.ts";
+import { CodigoObra } from "../entity/codigo-obra.ts";
+
 /** "2027-01-10" ↔ Date (campos @db.Date não têm hora; usa-se UTC para não mudar de dia). */
 const paraData = (iso: string) => new Date(`${iso}T00:00:00Z`);
 const paraIso = (data: Date) => data.toISOString().slice(0, 10);
@@ -19,8 +21,13 @@ export class RepositorioObrasPrisma implements RepositorioObras {
 
   async cadastrar(dados: DadosObra, gestorId: string): Promise<string> {
     return this.prisma.cliente.$transaction(async (tx) => {
-      const total = await tx.obra.count();
-      const codigo = `OBR-${String(total + 1).padStart(5, "0")}`;
+      const ano = new Date().getFullYear();
+      const sequencia = await tx.sequenciaObra.upsert({
+        where: { ano },
+        update: { ultimo: { increment: 1 } },
+        create: { ano, ultimo: 1 },
+      });
+      const codigo = CodigoObra.gerar(ano, sequencia.ultimo).texto();
       await tx.obra.create({
         data: {
           ...dados,

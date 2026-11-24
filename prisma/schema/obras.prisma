@@ -41,3 +41,10 @@ model VinculoObra {
   @@index([obraCodigo, usuarioId])
   @@map("vinculo_obra")
 }
+
+model SequenciaObra {
+  ano    Int @id
+  ultimo Int
+
+  @@map("sequencia_obra")
+}
