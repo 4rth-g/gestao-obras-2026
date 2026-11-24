@@ -2,11 +2,30 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useAuth } from "react-oidc-context";
 import { esquemaObra, TIPOS_OBRA, UFS, type DadosObra } from "../../entity/esquema-obra.ts";
 import { buscarObras, enviarObra } from "./cliente-obras.ts";
 
+/** Usuário logado, como o token do Keycloak o descreve. */
+type UsuarioLogado = { id: string | undefined; nome: string | undefined };
+
+/**
+ * Gestor responsável na lista (RF-OBR-13). O banco guarda só o id do Keycloak; o nome só é
+ * conhecido quando o gestor é o próprio usuário logado.
+ */
+function descreverGestor(gestorId: string | null, usuarioLogado: UsuarioLogado): string {
+  if (gestorId === null) return "—";
+  if (gestorId === usuarioLogado.id) return usuarioLogado.nome ?? gestorId;
+  return gestorId;
+}
+
 /** Tela de exemplo do módulo Obras: lista (TanStack Query) + cadastro (React Hook Form + Zod). */
 export function PaginaObras() {
+  const auth = useAuth();
+  const usuarioLogado: UsuarioLogado = {
+    id: auth.user?.profile.sub,
+    nome: auth.user?.profile.name,
+  };
   const consulta = useQuery({ queryKey: ["obras"], queryFn: buscarObras });
   const clienteQuery = useQueryClient();
   const [aviso, setAviso] = useState<string | null>(null);
@@ -95,17 +114,35 @@ export function PaginaObras() {
       </form>
       {aviso && <p>{aviso}</p>}
 
-      <h2>Obras cadastradas</h2>
+      <h2 id="titulo-obras">Obras cadastradas</h2>
       {consulta.isPending && <p>Carregando…</p>}
       {consulta.isError && <p role="alert">Não foi possível carregar as obras.</p>}
       {consulta.data && (
-        <ul>
-          {consulta.data.map((obra) => (
-            <li key={obra.codigo}>
-              {obra.codigo} — {obra.nome} ({obra.cidade}/{obra.uf})
-            </li>
-          ))}
-        </ul>
+        // Colunas na ordem do RF-OBR-13: código, nome, cidade, situação e gestor responsável.
+        <table aria-labelledby="titulo-obras">
+          <thead>
+            <tr>
+              <th scope="col">Código</th>
+              <th scope="col">Nome</th>
+              <th scope="col">Cidade</th>
+              <th scope="col">Situação</th>
+              <th scope="col">Gestor responsável</th>
+            </tr>
+          </thead>
+          <tbody>
+            {consulta.data.map((obra) => (
+              <tr key={obra.codigo}>
+                <td>{obra.codigo}</td>
+                <td>{obra.nome}</td>
+                <td>
+                  {obra.cidade}/{obra.uf}
+                </td>
+                <td>{obra.situacao}</td>
+                <td>{descreverGestor(obra.gestorId, usuarioLogado)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       )}
     </section>
   );

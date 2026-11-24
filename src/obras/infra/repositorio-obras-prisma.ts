@@ -3,7 +3,7 @@ import { PrismaService } from "../../servidor/prisma.service.ts";
 import type { RepositorioObras } from "../control/repositorio-obras.ts";
 import type { DadosObra, Obra, TipoObra } from "../entity/esquema-obra.ts";
 import type { UsuarioAutenticado } from "../../compartilhado/usuario.ts";
-
+import type { SituacaoObra } from "../entity/situacao-obra.ts";
 /** "2027-01-10" ↔ Date (campos @db.Date não têm hora; usa-se UTC para não mudar de dia). */
 const paraData = (iso: string) => new Date(`${iso}T00:00:00Z`);
 const paraIso = (data: Date) => data.toISOString().slice(0, 10);
@@ -55,6 +55,8 @@ export class RepositorioObrasPrisma implements RepositorioObras {
           uf: linha.uf as Obra["uf"],
           inicioPrevisto: paraIso(linha.inicioPrevisto),
           terminoPrevisto: paraIso(linha.terminoPrevisto),
+          situacao: linha.situacao as SituacaoObra,
+          gestorId: linha.gestorId,
           ...(linha.descricao ? { descricao: linha.descricao } : {}),
         }) satisfies Obra,
     );

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { SituacaoObra } from "./situacao-obra.ts";
 
 // Tabela C.3 da ERS em código (versão reduzida para o exemplo inicial).
 // O tipo sai do schema: uma fonte só para tela, servidor e testes.
@@ -63,4 +64,4 @@ export const esquemaObra = z
 
 export type DadosObra = z.infer<typeof esquemaObra>;
 
-export type Obra = DadosObra & { readonly codigo: string };
+export type Obra = DadosObra & { readonly codigo: string, readonly situacao : SituacaoObra, readonly gestorId : string | null};

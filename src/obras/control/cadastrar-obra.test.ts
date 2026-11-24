@@ -9,9 +9,9 @@ function repositorioEmMemoria(): RepositorioObras {
   const obras: Obra[] = [];
   return {
     existeAtivaComNome: async (nome) => obras.some((obra) => obra.nome === nome),
-    cadastrar: async (dados: DadosObra) => {
+    cadastrar: async (dados: DadosObra, gestorId: string) => {
       const codigo = `OBR-${obras.length + 1}`;
-      obras.push({ ...dados, codigo });
+      obras.push({ ...dados, codigo, situacao: "Em planejamento",gestorId});
       return codigo;
     },
     listar: async () => obras,
