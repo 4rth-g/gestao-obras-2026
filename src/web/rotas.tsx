@@ -1,5 +1,6 @@
 import {
   PaginaObras,
+  PaginaOrcamento,
   PaginaPlanejamento,
   PaginaMarcos,
   PaginaDependencias,
@@ -24,6 +25,7 @@ export const roteador = createBrowserRouter([
       { path: "marcos", element: <PaginaMarcos /> },
       { path: "obras", element: <PaginaObras /> },
       { path: "planejamento", element: <PaginaPlanejamento /> },
+      { path: "orcamento", element: <PaginaOrcamento /> },
     ],
   },
 ]);
