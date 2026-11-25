@@ -3,6 +3,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "react-oidc-context";
+import { Link } from "react-router";
 import { esquemaObra, TIPOS_OBRA, UFS, type DadosObra } from "../../entity/esquema-obra.ts";
 import { buscarObras, enviarObra } from "./cliente-obras.ts";
 
@@ -132,7 +133,9 @@ export function PaginaObras() {
           <tbody>
             {consulta.data.map((obra) => (
               <tr key={obra.codigo}>
-                <td>{obra.codigo}</td>
+                <td>
+                  <Link to={`/obras/${obra.codigo}`}>{obra.codigo}</Link>
+                </td>
                 <td>{obra.nome}</td>
                 <td>
                   {obra.cidade}/{obra.uf}

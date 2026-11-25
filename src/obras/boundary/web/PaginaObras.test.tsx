@@ -5,6 +5,7 @@ import { describe, expect, it, jest } from "@jest/globals";
 import { render, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AuthContext, type AuthContextProps } from "react-oidc-context";
+import { MemoryRouter } from "react-router";
 import { PaginaObras } from "./PaginaObras.tsx";
 
 /** Login simulado: só o que a tela lê do token (id e nome). */
@@ -16,7 +17,9 @@ function renderizar() {
   render(
     <AuthContext.Provider value={autenticacao}>
       <QueryClientProvider client={new QueryClient()}>
-        <PaginaObras />
+        <MemoryRouter>
+          <PaginaObras />
+        </MemoryRouter>
       </QueryClientProvider>
     </AuthContext.Provider>,
   );
