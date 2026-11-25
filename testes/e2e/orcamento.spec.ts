@@ -1,0 +1,88 @@
+import { randomUUID } from "node:crypto";
+import { expect, test } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+import { Client } from "pg";
+
+try {
+  process.loadEnvFile();
+} catch {
+  /* Ambiente pode fornecer as variáveis diretamente. */
+}
+
+test("UC-ORC-01: cadastra orçamento v1, registra revisão v2 e consulta após recarregar", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Entrar" }).click();
+  await page.locator("#username").fill("admin.dev");
+  await page.locator("#password").fill("senha-dev");
+  await page.locator("#kc-login").click();
+  await expect(page.getByRole("button", { name: "Sair" })).toBeVisible();
+
+  const usuarioId = await page.evaluate(() => {
+    const chave = Object.keys(sessionStorage).find((item) => item.startsWith("oidc.user:"));
+    if (!chave) throw new Error("Sessão OIDC não encontrada.");
+    return (JSON.parse(sessionStorage.getItem(chave) ?? "{}") as { profile: { sub: string } })
+      .profile.sub;
+  });
+
+  const codigoObra = `ORC-${Date.now()}`;
+  const nomeObra = `Obra Orçamento E2E ${codigoObra}`;
+  const rotuloOpcao = `${codigoObra} — ${nomeObra} (Aracaju/SE)`;
+  const banco = new Client({
+    connectionString:
+      process.env.DATABASE_URL ?? "postgres://obras:obras@localhost:5432/gestao_obras",
+  });
+
+  await banco.connect();
+  try {
+    await banco.query("BEGIN");
+    await banco.query(
+      "INSERT INTO obra(codigo,nome,tipo,cidade,uf,inicio_previsto,termino_previsto) VALUES ($1,$2,'residencial','Aracaju','SE','2027-01-01','2027-12-31')",
+      [codigoObra, nomeObra],
+    );
+    await banco.query(
+      "INSERT INTO vinculo_obra(id,obra_codigo,usuario_id,papel) VALUES ($1,$2,$3,'Gestor da obra')",
+      [randomUUID(), codigoObra, usuarioId],
+    );
+    await banco.query("COMMIT");
+  } catch (erro) {
+    await banco.query("ROLLBACK");
+    throw erro;
+  } finally {
+    await banco.end();
+  }
+
+  await page.getByRole("link", { name: "Orçamento", exact: true }).click();
+  await expect(page.getByRole("option", { name: rotuloOpcao, exact: true })).toHaveCount(1, {
+    timeout: 15_000,
+  });
+  await page.getByRole("combobox", { name: "Obra", exact: true }).selectOption(codigoObra);
+  await page.getByRole("button", { name: "Cadastrar orçamento inicial (v1)" }).click();
+
+  await page.getByLabel("Valor previsto (R$)").first().fill("1500,00");
+  await page.getByRole("button", { name: "Salvar orçamento v1" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "-v1 cadastrado." })).toBeVisible();
+
+  await page.getByRole("button", { name: "Registrar nova revisão (v2)" }).click();
+  await page
+    .getByLabel("Justificativa da revisão (obrigatória)")
+    .fill("Ajuste de previsão de materiais na revisão E2E");
+  await page.getByLabel("Valor previsto (R$)").first().fill("1850,00");
+  await page.getByRole("button", { name: "Registrar revisão" }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "-v2 registrada com sucesso." }),
+  ).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByRole("option", { name: rotuloOpcao, exact: true })).toHaveCount(1, {
+    timeout: 15_000,
+  });
+  await page.getByRole("combobox", { name: "Obra", exact: true }).selectOption(codigoObra);
+  await expect(page.getByRole("heading", { name: /Versão vigente \(.*-v2\)/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Histórico de versões/ })).toBeVisible();
+
+  expect(
+    (await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze()).violations,
+  ).toEqual([]);
+});
