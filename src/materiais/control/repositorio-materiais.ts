@@ -1,6 +1,7 @@
 import type {
   DadosConfirmarTransferencia,
   DadosEntradaMaterial,
+  DadosSaidaMaterial,
   DadosTransferenciaMaterial,
 } from "../entity/esquema-movimentacao.ts";
 
@@ -17,6 +18,21 @@ export type ResumoDeposito = Readonly<{
   obraCodigo: string;
   nome: string;
   ativo: boolean;
+}>;
+
+export type ResumoReserva = Readonly<{
+  id: string;
+  obraCodigo: string;
+  depositoId: string;
+  depositoNome: string;
+  materialId: string;
+  materialDescricao: string;
+  unidadeEstoque: string;
+  atividadeId: string;
+  quantidadeReservada: number;
+  quantidadeAtendida: number;
+  validade: string;
+  situacao: string;
 }>;
 
 export type TransferenciaPendente = Readonly<{
@@ -38,11 +54,17 @@ export interface RepositorioMateriais {
   transacionar<T>(operacao: () => Promise<T>): Promise<T>;
   listarMateriaisAtivos(): Promise<readonly ResumoMaterial[]>;
   listarDepositosDaObra(obraCodigo: string): Promise<readonly ResumoDeposito[]>;
+  listarReservasAtivasDaObra(obraCodigo: string): Promise<readonly ResumoReserva[]>;
   listarTransferenciasPendentes(obraCodigo: string): Promise<readonly TransferenciaPendente[]>;
   buscarMaterialPorId(id: string): Promise<ResumoMaterial | undefined>;
   buscarDepositoPorId(id: string): Promise<ResumoDeposito | undefined>;
+  buscarReservaPorId(id: string): Promise<ResumoReserva | undefined>;
   consultarSaldoDisponivel(depositoId: string, materialId: string): Promise<number>;
   gravarEntrada(dados: DadosEntradaMaterial, responsavelId: string): Promise<{ id: string }>;
+  gravarSaida(
+    dados: Omit<DadosSaidaMaterial, "reservaId"> & { reservaId?: string },
+    responsavelId: string,
+  ): Promise<{ id: string; registradaEm: string }>;
   gravarTransferenciaEnvio(
     dados: DadosTransferenciaMaterial,
     responsavelId: string,
