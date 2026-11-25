@@ -17,3 +17,5 @@ export type {
   ConsultaResponsaveisPlanejamento,
   ResponsavelPlanejamento,
 } from "./control/contexto-planejamento.ts";
+
+export { situacaoEncerrada } from "./entity/situacao-obra.ts";
