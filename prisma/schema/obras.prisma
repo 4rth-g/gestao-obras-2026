@@ -20,6 +20,7 @@ model Obra {
   sequenciaEtapa              SequenciaEtapa?
   historicoPlano              HistoricoPlano[]
   criadaEm                    DateTime                     @default(now()) @map("criada_em") @db.Timestamptz
+  orcamento                   Orcamento?
 
   @@map("obra")
 }
