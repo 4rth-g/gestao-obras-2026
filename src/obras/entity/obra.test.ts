@@ -13,6 +13,7 @@ function obraCom(alteracoes: Partial<EstadoObra> = {}): Obra {
     tecnicoId: null,
     inicioReal: null,
     terminoReal: null,
+    versao: 0,
     ...alteracoes,
   });
 }
@@ -155,6 +156,7 @@ describe("Obra.transicionar (UC-OBR-05)", () => {
       tecnicoId: null,
       inicioReal: null,
       terminoReal: null,
+      versao: 0,
     };
     const obra = new Obra(estado);
     estado.situacao = "Concluída";

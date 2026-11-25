@@ -1,23 +1,10 @@
 import { describe, expect, it } from "@jest/globals";
+import { repositorioObrasEmMemoria } from "../../control/repositorio-obras-em-memoria.ts";
 import { ConflictException } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import type { UsuarioAutenticado } from "../../../compartilhado/usuario.ts";
-import { REPOSITORIO_OBRAS, type RepositorioObras } from "../../control/repositorio-obras.ts";
-import type { DadosObra, ResumoObra } from "../../entity/esquema-obra.ts";
+import { REPOSITORIO_OBRAS } from "../../control/repositorio-obras.ts";
 import { ObrasController } from "./obras.controller.ts";
-
-function repositorioEmMemoria(): RepositorioObras {
-  const obras: ResumoObra[] = [];
-  return {
-    existeAtivaComNome: async (nome) => obras.some((obra) => obra.nome === nome),
-    cadastrar: async (dados: DadosObra, gestorId: string) => {
-      const codigo = `OBR-${obras.length + 1}`;
-      obras.push({ ...dados, codigo, situacao: "Em planejamento", gestorId });
-      return codigo;
-    },
-    listar: async () => obras,
-  };
-}
 
 const usuarioTeste: UsuarioAutenticado = {
   id: "USR-1",
@@ -40,7 +27,7 @@ describe("ObrasController", () => {
     // O módulo de teste troca o repositório Prisma por um em memória: sem banco.
     const modulo = await Test.createTestingModule({
       controllers: [ObrasController],
-      providers: [{ provide: REPOSITORIO_OBRAS, useValue: repositorioEmMemoria() }],
+      providers: [{ provide: REPOSITORIO_OBRAS, useValue: repositorioObrasEmMemoria() }],
     }).compile();
     const controller = modulo.get(ObrasController);
 

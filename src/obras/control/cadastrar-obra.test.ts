@@ -1,22 +1,7 @@
 import { describe, expect, it } from "@jest/globals";
+import { repositorioObrasEmMemoria } from "./repositorio-obras-em-memoria.ts";
 import type { UsuarioAutenticado } from "../../compartilhado/usuario.ts";
-import type { DadosObra, ResumoObra } from "../entity/esquema-obra.ts";
 import { cadastrarObra } from "./cadastrar-obra.ts";
-import type { RepositorioObras } from "./repositorio-obras.ts";
-
-/** Repositório em memória: testa o control sem banco de dados. */
-function repositorioEmMemoria(): RepositorioObras {
-  const obras: ResumoObra[] = [];
-  return {
-    existeAtivaComNome: async (nome) => obras.some((obra) => obra.nome === nome),
-    cadastrar: async (dados: DadosObra, gestorId: string) => {
-      const codigo = `OBR-${obras.length + 1}`;
-      obras.push({ ...dados, codigo, situacao: "Em planejamento", gestorId });
-      return codigo;
-    },
-    listar: async () => obras,
-  };
-}
 
 const entrada = {
   nome: "Residencial Jardim Rosa",
@@ -36,14 +21,14 @@ const usuarioTeste: UsuarioAutenticado = {
 
 describe("cadastrarObra (UC-OBR-01)", () => {
   it("cadastra e devolve o código", async () => {
-    expect(await cadastrarObra(repositorioEmMemoria(), usuarioTeste, entrada)).toEqual({
+    expect(await cadastrarObra(repositorioObrasEmMemoria(), usuarioTeste, entrada)).toEqual({
       tipo: "Cadastrada",
       codigo: "OBR-1",
     });
   });
 
   it("A1: devolve os erros por campo", async () => {
-    const resultado = await cadastrarObra(repositorioEmMemoria(), usuarioTeste, {
+    const resultado = await cadastrarObra(repositorioObrasEmMemoria(), usuarioTeste, {
       ...entrada,
       nome: "",
     });
@@ -51,13 +36,13 @@ describe("cadastrarObra (UC-OBR-01)", () => {
   });
 
   it("A2: recusa nome já em uso", async () => {
-    const repo = repositorioEmMemoria();
+    const repo = repositorioObrasEmMemoria();
     await cadastrarObra(repo, usuarioTeste, entrada);
     expect((await cadastrarObra(repo, usuarioTeste, entrada)).tipo).toBe("NomeEmUso");
   });
 
   it("E1: falha ao gravar devolve FalhaAoGravar", async () => {
-    const repo = repositorioEmMemoria();
+    const repo = repositorioObrasEmMemoria();
     repo.cadastrar = async () => {
       throw new Error("banco indisponível");
     };
@@ -65,7 +50,7 @@ describe("cadastrarObra (UC-OBR-01)", () => {
   });
 
   it("RF-OBR-06: quem cadastra é passado como Gestor da obra", async () => {
-    const repo = repositorioEmMemoria();
+    const repo = repositorioObrasEmMemoria();
     let gestorRecebido: string | undefined;
     repo.cadastrar = async (_dados, gestorId) => {
       gestorRecebido = gestorId;

@@ -14,6 +14,8 @@ export type EstadoObra = {
   readonly tecnicoId: string | null;
   inicioReal: string | null; // data ISO (AAAA-MM-DD)
   terminoReal: string | null;
+  /** Versão lida do banco; a gravação recusa se outro usuário alterou antes (RF-OBR-20). */
+  readonly versao: number;
 };
 
 /** Obra (figura 1 da P2): a situação muda somente pelas transições da ERS. */
@@ -74,5 +76,9 @@ export class Obra {
 
   get terminoReal(): string | null {
     return this.estado.terminoReal;
+  }
+
+  get versao(): number {
+    return this.estado.versao;
   }
 }

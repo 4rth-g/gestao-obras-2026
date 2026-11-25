@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { SituacaoObra } from "./situacao-obra.ts";
+import { SITUACOES_OBRA, type SituacaoObra } from "./situacao-obra.ts";
 
 // Tabela C.3 da ERS em código (versão reduzida para o exemplo inicial).
 // O tipo sai do schema: uma fonte só para tela, servidor e testes.
@@ -69,3 +69,11 @@ export type ResumoObra = DadosObra & {
   readonly situacao: SituacaoObra;
   readonly gestorId: string | null;
 };
+
+/** Corpo da alteração de situação (UC-OBR-05); a versão é a que a tela leu (RF-OBR-20). */
+export const esquemaAlterarSituacao = z.object({
+  destino: z.enum(SITUACOES_OBRA, "Escolha a nova situação"),
+  justificativa: z.string().optional(),
+  versao: z.number().int(),
+});
+export type DadosAlterarSituacao = z.infer<typeof esquemaAlterarSituacao>;

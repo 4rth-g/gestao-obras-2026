@@ -1,6 +1,8 @@
 import { Injectable } from "@nestjs/common";
 import { PrismaService } from "../../servidor/prisma.service.ts";
-import type { RepositorioObras } from "../control/repositorio-obras.ts";
+import type { OperacaoHistorico, RepositorioObras } from "../control/repositorio-obras.ts";
+import { Obra } from "../entity/obra.ts";
+import { papelObraValido, type PapelObra } from "../entity/papel-obra.ts";
 import type { DadosObra, ResumoObra, TipoObra } from "../entity/esquema-obra.ts";
 import type { UsuarioAutenticado } from "../../compartilhado/usuario.ts";
 import type { SituacaoObra } from "../entity/situacao-obra.ts";
@@ -74,5 +76,43 @@ export class RepositorioObrasPrisma implements RepositorioObras {
           ...(linha.descricao ? { descricao: linha.descricao } : {}),
         }) satisfies ResumoObra,
     );
+  }
+
+  async obterParaAtualizacao(codigo: string): Promise<Obra | undefined> {
+    const linha = await this.prisma.cliente.obra.findUnique({ where: { codigo } });
+    if (!linha) return undefined;
+    return new Obra({
+      codigo: linha.codigo,
+      situacao: linha.situacao as SituacaoObra,
+      tecnicoId: linha.tecnicoId,
+      inicioReal: linha.inicioReal && paraIso(linha.inicioReal),
+      terminoReal: linha.terminoReal && paraIso(linha.terminoReal),
+      versao: linha.versao,
+    });
+  }
+
+  async papeisDoUsuario(codigo: string, usuarioId: string): Promise<PapelObra[]> {
+    const vinculos = await this.prisma.cliente.vinculoObra.findMany({
+      where: { obraCodigo: codigo, usuarioId, revogadoEm: null },
+    });
+    return vinculos.map((vinculo) => vinculo.papel).filter(papelObraValido);
+  }
+
+  async salvar(obra: Obra, operacao: OperacaoHistorico): Promise<boolean> {
+    return this.prisma.cliente.$transaction(async (tx) => {
+      // Só grava se a versão ainda é a lida; senão outro usuário alterou antes (RF-OBR-20).
+      const { count } = await tx.obra.updateMany({
+        where: { codigo: obra.codigo, versao: obra.versao },
+        data: {
+          situacao: obra.situacao,
+          inicioReal: obra.inicioReal && paraData(obra.inicioReal),
+          terminoReal: obra.terminoReal && paraData(obra.terminoReal),
+          versao: { increment: 1 },
+        },
+      });
+      if (count === 0) return false;
+      await tx.historicoObra.create({ data: { obraCodigo: obra.codigo, ...operacao } });
+      return true;
+    });
   }
 }
