@@ -28,6 +28,7 @@ export function Layout() {
           <Link to="/dependencias">Dependências</Link> ·{" "}
           <Link to="/linhas-base">Linhas de base</Link> · <Link to="/execucao">Execução</Link> ·{" "}
           <Link to="/historico">Histórico</Link>
+          <Link to="/materiais">Materiais</Link>
         </nav>
         <p>
           {auth.user?.profile.name}{" "}

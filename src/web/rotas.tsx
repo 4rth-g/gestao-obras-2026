@@ -6,6 +6,7 @@ import {
   PaginaLinhasBase,
   PaginaExecucao,
   PaginaHistorico,
+  PaginaMovimentacoes,
 } from "./Paginas.tsx";
 import { createBrowserRouter } from "react-router";
 
@@ -24,6 +25,7 @@ export const roteador = createBrowserRouter([
       { path: "marcos", element: <PaginaMarcos /> },
       { path: "obras", element: <PaginaObras /> },
       { path: "planejamento", element: <PaginaPlanejamento /> },
+      { path: "materiais", element: <PaginaMovimentacoes /> },
     ],
   },
 ]);
