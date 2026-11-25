@@ -3,11 +3,11 @@ import { ConflictException } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import type { UsuarioAutenticado } from "../../../compartilhado/usuario.ts";
 import { REPOSITORIO_OBRAS, type RepositorioObras } from "../../control/repositorio-obras.ts";
-import type { DadosObra, Obra } from "../../entity/esquema-obra.ts";
+import type { DadosObra, ResumoObra } from "../../entity/esquema-obra.ts";
 import { ObrasController } from "./obras.controller.ts";
 
 function repositorioEmMemoria(): RepositorioObras {
-  const obras: Obra[] = [];
+  const obras: ResumoObra[] = [];
   return {
     existeAtivaComNome: async (nome) => obras.some((obra) => obra.nome === nome),
     cadastrar: async (dados: DadosObra, gestorId: string) => {

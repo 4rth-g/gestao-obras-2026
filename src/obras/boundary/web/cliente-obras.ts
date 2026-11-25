@@ -1,11 +1,11 @@
 import type { ResultadoCadastro } from "../../control/cadastrar-obra.ts";
-import type { DadosObra, Obra } from "../../entity/esquema-obra.ts";
+import type { DadosObra, ResumoObra } from "../../entity/esquema-obra.ts";
 import { requisitar } from "../../../web/clienteHttp.ts";
 
-export async function buscarObras(): Promise<Obra[]> {
+export async function buscarObras(): Promise<ResumoObra[]> {
   const resposta = await requisitar("/api/obras");
   if (!resposta.ok) throw new Error(`Falha ao listar obras (${resposta.status})`);
-  return (await resposta.json()) as Obra[];
+  return (await resposta.json()) as ResumoObra[];
 }
 
 /** Além dos resultados do caso de uso, a API pode recusar por falta de login ou de perfil. */

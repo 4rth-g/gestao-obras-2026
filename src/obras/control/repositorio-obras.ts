@@ -1,4 +1,4 @@
-import type { DadosObra, Obra } from "../entity/esquema-obra.ts";
+import type { DadosObra, ResumoObra } from "../entity/esquema-obra.ts";
 import type { UsuarioAutenticado } from "../../compartilhado/usuario.ts";
 
 /**
@@ -11,5 +11,5 @@ export const REPOSITORIO_OBRAS = Symbol("RepositorioObras");
 export interface RepositorioObras {
   existeAtivaComNome(nome: string): Promise<boolean>;
   cadastrar(dados: DadosObra, gestorId: string): Promise<string>;
-  listar(usuario: UsuarioAutenticado): Promise<Obra[]>;
+  listar(usuario: UsuarioAutenticado): Promise<ResumoObra[]>;
 }

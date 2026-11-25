@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { PrismaService } from "../../servidor/prisma.service.ts";
 import type { RepositorioObras } from "../control/repositorio-obras.ts";
-import type { DadosObra, Obra, TipoObra } from "../entity/esquema-obra.ts";
+import type { DadosObra, ResumoObra, TipoObra } from "../entity/esquema-obra.ts";
 import type { UsuarioAutenticado } from "../../compartilhado/usuario.ts";
 import type { SituacaoObra } from "../entity/situacao-obra.ts";
 import { CodigoObra } from "../entity/codigo-obra.ts";
@@ -52,7 +52,7 @@ export class RepositorioObrasPrisma implements RepositorioObras {
     });
   }
 
-  async listar(usuario: UsuarioAutenticado): Promise<Obra[]> {
+  async listar(usuario: UsuarioAutenticado): Promise<ResumoObra[]> {
     const linhas = await this.prisma.cliente.obra.findMany({
       where: usuario.perfis.includes("administrador")
         ? {}
@@ -66,13 +66,13 @@ export class RepositorioObrasPrisma implements RepositorioObras {
           nome: linha.nome,
           tipo: linha.tipo as TipoObra,
           cidade: linha.cidade,
-          uf: linha.uf as Obra["uf"],
+          uf: linha.uf as ResumoObra["uf"],
           inicioPrevisto: paraIso(linha.inicioPrevisto),
           terminoPrevisto: paraIso(linha.terminoPrevisto),
           situacao: linha.situacao as SituacaoObra,
           gestorId: linha.gestorId,
           ...(linha.descricao ? { descricao: linha.descricao } : {}),
-        }) satisfies Obra,
+        }) satisfies ResumoObra,
     );
   }
 }

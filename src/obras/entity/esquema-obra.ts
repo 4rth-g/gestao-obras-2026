@@ -64,7 +64,7 @@ export const esquemaObra = z
 
 export type DadosObra = z.infer<typeof esquemaObra>;
 
-export type Obra = DadosObra & {
+export type ResumoObra = DadosObra & {
   readonly codigo: string;
   readonly situacao: SituacaoObra;
   readonly gestorId: string | null;
