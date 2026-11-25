@@ -25,6 +25,7 @@ model Obra {
   sequenciaEtapa              SequenciaEtapa?
   historicoPlano              HistoricoPlano[]
   criadaEm                    DateTime                     @default(now()) @map("criada_em") @db.Timestamptz
+  historico                   HistoricoObra[]
 
   @@map("obra")
 }
@@ -47,4 +48,17 @@ model SequenciaObra {
   ultimo Int
 
   @@map("sequencia_obra")
+}
+
+model HistoricoObra {
+  id         String   @id @default(uuid()) @db.Uuid
+  obraCodigo String   @map("obra_codigo") @db.VarChar(20)
+  autorId    String   @map("autor_id") @db.Uuid
+  instante   DateTime @default(now()) @db.Timestamptz
+  operacao   String   @db.VarChar(40)
+  atributos  Json?
+  obra       Obra     @relation(fields: [obraCodigo], references: [codigo], onDelete: Restrict)
+
+  @@index([obraCodigo, instante])
+  @@map("historico_obra")
 }

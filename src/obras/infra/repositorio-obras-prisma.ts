@@ -41,6 +41,13 @@ export class RepositorioObrasPrisma implements RepositorioObras {
       await tx.vinculoObra.create({
         data: { obraCodigo: codigo, usuarioId: gestorId, papel: "Gestor da obra" },
       });
+      await tx.historicoObra.create({
+        data: {
+          obraCodigo: codigo,
+          autorId: gestorId,
+          operacao: "Cadastro da obra",
+        },
+      });
       return codigo;
     });
   }
