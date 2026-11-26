@@ -68,7 +68,6 @@
   ],
   "users": [
     {
-      "id": "2e133c7a-c521-423e-88ff-16ebb2adda29",
       "username": "admin.dev",
       "enabled": true,
       "email": "admin.dev@exemplo.test",
@@ -85,7 +84,6 @@
       "realmRoles": ["administrador"]
     },
     {
-      "id": "67921c77-75aa-4c72-be6d-b4ecaf0e6eb7",
       "username": "gestor.dev",
       "enabled": true,
       "email": "gestor.dev@exemplo.test",
@@ -102,7 +100,6 @@
       "realmRoles": ["gestor"]
     },
     {
-      "id": "d1fb82a1-a500-43ed-b8d1-48d4ac19f02d",
       "username": "padrao.dev",
       "enabled": true,
       "email": "padrao.dev@exemplo.test",

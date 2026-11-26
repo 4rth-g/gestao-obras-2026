@@ -77,6 +77,9 @@ export function ResponsavelTecnico({ obra }: { obra: ConsultaPanorama }) {
           </button>
         </p>
       )}
+      {(busca.isError || cadastro.isError || definicao.isError) && (
+        <p role="alert">Não foi possível falar com o servidor. Tente novamente.</p>
+      )}
       {obra.tecnicoId && (
         <button type="button" onClick={() => definicao.mutate(null)}>
           Retirar responsável técnico

@@ -33,7 +33,12 @@ describe("ObrasController", () => {
       controllers: [ObrasController],
       providers: [
         { provide: REPOSITORIO_OBRAS, useValue: repositorioObrasEmMemoria() },
-        { provide: DIRETORIO_USUARIOS, useValue: diretorioEmMemoria() },
+        {
+          provide: DIRETORIO_USUARIOS,
+          useValue: diretorioEmMemoria([
+            { id: "USR-1", nome: "Gestor Teste", ativo: true, perfis: ["gestor"] },
+          ]),
+        },
       ],
     }).compile();
     const controller = modulo.get(ObrasController);
@@ -53,7 +58,12 @@ describe("ObrasController", () => {
       controllers: [ObrasController],
       providers: [
         { provide: REPOSITORIO_OBRAS, useValue: repositorioObrasEmMemoria() },
-        { provide: DIRETORIO_USUARIOS, useValue: diretorioEmMemoria() },
+        {
+          provide: DIRETORIO_USUARIOS,
+          useValue: diretorioEmMemoria([
+            { id: "USR-1", nome: "Gestor Teste", ativo: true, perfis: ["gestor"] },
+          ]),
+        },
       ],
     }).compile();
     const controller = modulo.get(ObrasController);
