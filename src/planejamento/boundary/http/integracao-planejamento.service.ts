@@ -22,10 +22,12 @@ import {
 } from "../../control/repositorio-execucao.ts";
 import {
   consultarPlanoPublico,
+  consultarReferenciasEapPublico,
   type ConsultaPlanejamento,
 } from "../../control/consulta-publica.ts";
 import { receberControle } from "../../control/receber-controle.ts";
 import { consultarExecucao } from "../../control/manter-execucao.ts";
+
 @Injectable()
 export class IntegracaoPlanejamentoService
   implements RecebimentoControlePlanejamento, ConsultaPlanejamento
@@ -37,12 +39,14 @@ export class IntegracaoPlanejamentoService
     @Inject(REPOSITORIO_EXECUCAO) private readonly execucao: RepositorioExecucao,
     @Inject(CONSULTA_OBRAS_PLANEJAMENTO) private readonly obras: ServicosIntegracao["obras"],
   ) {}
+
   async preparar(usuario: UsuarioAutenticado, obra: string) {
     this.prisma.exigirTransacao();
     const c = await this.obras.consultarContexto(obra, usuario, true);
     if (!c || !podeConsultarEtapas(c))
       throw new Error("Integração de Controle recusada: AcessoNegado");
   }
+
   async receber(usuario: UsuarioAutenticado, evento: unknown) {
     this.prisma.exigirTransacao();
     const r = await receberControle(
@@ -63,9 +67,15 @@ export class IntegracaoPlanejamentoService
       throw new Error(`Integração de Controle recusada: ${r.tipo}`, { cause: r });
     return r.resultado;
   }
+
   consultarPlano(usuario: UsuarioAutenticado, obra: string, linhaId?: string) {
     return consultarPlanoPublico(this.obras, this.linhas, usuario, obra, linhaId);
   }
+
+  consultarReferenciasEap(usuario: UsuarioAutenticado, obra: string) {
+    return consultarReferenciasEapPublico(this.obras, this.linhas, usuario, obra);
+  }
+
   async consultarIndicadores(usuario: UsuarioAutenticado, obra: string) {
     const r = await consultarExecucao(
       {

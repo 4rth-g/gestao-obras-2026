@@ -12,6 +12,7 @@ const TELAS = [
   { rota: "/linhas-base", rotulo: "Linhas de base" },
   { rota: "/execucao", rotulo: "Execução" },
   { rota: "/historico", rotulo: "Histórico" },
+  { rota: "/orcamento", rotulo: "Orçamento" },
 ];
 
 /** Casca das telas: exige login (Keycloak) antes de mostrar qualquer módulo. */
