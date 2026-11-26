@@ -4,6 +4,7 @@ import { useParams } from "react-router";
 import type { ConsultaPanorama, ResultadoObra } from "../../control/obra-aplicacao.ts";
 import type { SituacaoObra } from "../../entity/situacao-obra.ts";
 import { buscarHistorico, buscarPanorama, enviarSituacao } from "./cliente-obras.ts";
+import { formatarCep, formatarDocumento } from "../../entity/documento.ts";
 import { useNomeUsuario } from "./nome-usuario.ts";
 import { ResponsavelTecnico } from "./ResponsavelTecnico.tsx";
 import { VinculosObra } from "./VinculosObra.tsx";
@@ -79,6 +80,13 @@ export function PaginaObra() {
         {obra.tipo} · {obra.cidade}/{obra.uf} · Gestor responsável:{" "}
         {obra.gestorNome ?? nomeUsuario(obra.gestorId)} · Situação: <strong>{obra.situacao}</strong>
       </p>
+      {obra.endereco && (
+        <p>
+          {obra.endereco.logradouro}, {obra.endereco.numero}
+          {obra.endereco.complemento && ` – ${obra.endereco.complemento}`} – {obra.endereco.bairro}{" "}
+          – {obra.cidade}/{obra.uf} – CEP {formatarCep(obra.endereco.cep)}
+        </p>
+      )}
       <div className="obr-acoes">
         {obra.transicoes.length > 0 && (
           <button type="button" onClick={() => setTelaAberta("situacao")}>
@@ -114,6 +122,15 @@ export function PaginaObra() {
           <dt>Término previsto · real</dt>
           <dd>
             {formatarData(obra.terminoPrevisto)} · {formatarData(obra.terminoReal)}
+          </dd>
+        </div>
+        <div>
+          <dt>Proprietário</dt>
+          <dd>
+            {obra.proprietario?.nome ?? "—"}
+            {obra.proprietario?.documento && (
+              <small>{formatarDocumento(obra.proprietario.documento)}</small>
+            )}
           </dd>
         </div>
         <div>

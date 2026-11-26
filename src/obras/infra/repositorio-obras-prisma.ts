@@ -10,10 +10,12 @@ import { Obra } from "../entity/obra.ts";
 import { papelObraValido, type PapelObra } from "../entity/papel-obra.ts";
 import type { VinculoObra } from "../entity/vinculo-obra.ts";
 import type {
-  DadosObra,
+  DadosCadastroObra,
   DadosProfissionalTecnico,
+  DadosProprietario,
   PanoramaObra,
   ProfissionalTecnico,
+  Proprietario,
   ResumoObra,
   TipoObra,
 } from "../entity/esquema-obra.ts";
@@ -61,7 +63,7 @@ export class RepositorioObrasPrisma implements RepositorioObras {
     return (await this.prisma.cliente.obra.count({ where: { nome } })) > 0;
   }
 
-  async cadastrar(dados: DadosObra, gestorId: string): Promise<string> {
+  async cadastrar(dados: DadosCadastroObra, gestorId: string): Promise<string> {
     return this.prisma.cliente.$transaction(async (tx) => {
       const ano = new Date().getFullYear();
       const sequencia = await tx.sequenciaObra.upsert({
@@ -78,6 +80,7 @@ export class RepositorioObrasPrisma implements RepositorioObras {
           gestorId,
           terminoPrevisto: paraData(dados.terminoPrevisto),
           descricao: dados.descricao ?? null,
+          complemento: dados.complemento ?? null,
         },
       });
       await tx.vinculoObra.create({
@@ -107,13 +110,29 @@ export class RepositorioObrasPrisma implements RepositorioObras {
   async obterPanorama(codigo: string): Promise<PanoramaObra | undefined> {
     const linha = await this.prisma.cliente.obra.findUnique({
       where: { codigo },
-      include: { tecnico: { include: { identidade: true } } },
+      include: {
+        tecnico: { include: { identidade: true } },
+        proprietario: { include: { identidade: true } },
+      },
     });
     if (!linha) return undefined;
     return {
       ...paraResumo(linha),
       tecnicoId: linha.tecnicoId,
       tecnicoNome: linha.tecnico?.identidade?.nome ?? null,
+      endereco:
+        linha.logradouro && linha.numero && linha.bairro && linha.cep
+          ? {
+              logradouro: linha.logradouro,
+              numero: linha.numero,
+              bairro: linha.bairro,
+              cep: linha.cep,
+              ...(linha.complemento ? { complemento: linha.complemento } : {}),
+            }
+          : null,
+      proprietario: linha.proprietario?.identidade
+        ? paraProprietario(linha.proprietario.identidade)
+        : null,
       inicioReal: linha.inicioReal && paraIso(linha.inicioReal),
       terminoReal: linha.terminoReal && paraIso(linha.terminoReal),
       versao: linha.versao,
@@ -242,6 +261,32 @@ export class RepositorioObrasPrisma implements RepositorioObras {
       throw erro;
     }
   }
+
+  async buscarProprietario(documento: string): Promise<Proprietario | undefined> {
+    const linha = await this.prisma.cliente.proprietarioIdentidade.findUnique({
+      where: { documento },
+    });
+    return linha ? paraProprietario(linha) : undefined;
+  }
+
+  async obterProprietario(id: string): Promise<Proprietario | undefined> {
+    const linha = await this.prisma.cliente.proprietarioIdentidade.findUnique({
+      where: { proprietarioId: id },
+    });
+    return linha ? paraProprietario(linha) : undefined;
+  }
+
+  async cadastrarProprietario(dados: DadosProprietario): Promise<string | undefined> {
+    try {
+      const criado = await this.prisma.cliente.proprietario.create({
+        data: { identidade: { create: dados } },
+      });
+      return criado.id;
+    } catch (erro) {
+      if ((erro as { code?: string }).code === "P2002") return undefined; // documento repetido
+      throw erro;
+    }
+  }
 }
 
 function paraProfissional(linha: {
@@ -257,5 +302,19 @@ function paraProfissional(linha: {
     conselho: linha.conselho as ProfissionalTecnico["conselho"],
     uf: linha.uf as ProfissionalTecnico["uf"],
     registro: linha.registro,
+  };
+}
+
+function paraProprietario(linha: {
+  proprietarioId: string;
+  tipoPessoa: string;
+  nome: string;
+  documento: string;
+}): Proprietario {
+  return {
+    id: linha.proprietarioId,
+    tipoPessoa: linha.tipoPessoa as Proprietario["tipoPessoa"],
+    nome: linha.nome,
+    documento: linha.documento,
   };
 }

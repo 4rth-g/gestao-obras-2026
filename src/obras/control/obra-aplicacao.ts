@@ -116,6 +116,14 @@ export class ObraAplicacao {
       podeConsultarHistorico: pode(usuario, "Consultar histórico", papeis),
       podeManterVinculos: pode(usuario, "Manter vínculos e designar gestor", papeis),
       podeAlterarDados: pode(usuario, "Alterar dados e situação", papeis),
+      proprietario: panorama.proprietario && {
+        id: panorama.proprietario.id,
+        tipoPessoa: panorama.proprietario.tipoPessoa,
+        nome: panorama.proprietario.nome,
+        ...(pode(usuario, "Consultar documento do proprietário", papeis)
+          ? { documento: panorama.proprietario.documento }
+          : {}),
+      },
       gestorNome: panorama.gestorId
         ? ((await this.obterUsuarios([panorama.gestorId])).get(panorama.gestorId)?.nome ?? null)
         : null,

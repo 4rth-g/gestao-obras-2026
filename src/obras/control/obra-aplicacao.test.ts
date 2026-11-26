@@ -31,6 +31,11 @@ async function cenario() {
       uf: "SE",
       inicioPrevisto: "2027-01-10",
       terminoPrevisto: "2027-12-20",
+      logradouro: "Rua A",
+      numero: "10",
+      bairro: "Centro",
+      cep: "49000000",
+      proprietarioId: "PROP-1",
     },
     gestor.id,
   );
@@ -374,5 +379,27 @@ describe("ObraAplicacao.buscarUsuarios (UC-OBR-06)", () => {
     ]);
     const outroGestor = usuario("GESTOR-2", "gestor"); // perfil Gestor, mas sem vínculo na obra
     expect(await aplicacao.buscarUsuarios(outroGestor, "OBR-1", "Paula")).toEqual([]);
+  });
+});
+
+describe("Proprietário no panorama (UC-OBR-03, tabela de permissões)", () => {
+  it.each([
+    ["Gestor da obra", true],
+    ["Cliente", true],
+    ["Integrante da equipe", false],
+    ["Responsável técnico", false],
+  ] as const)("documento visível para %s: %s", async (papel, visivel) => {
+    const { repositorio, aplicacao } = await cenario();
+    await repositorio.cadastrarProprietario({
+      tipoPessoa: "Física",
+      nome: "Maria Dona",
+      documento: "52998224725",
+    });
+    const ator = usuario("ATOR-1", papel === "Gestor da obra" ? "gestor" : "padrao");
+    repositorio.vinculos.push({ codigo: "OBR-1", usuarioId: ator.id, papel });
+    const panorama = await aplicacao.consultarPanorama(ator, "OBR-1");
+    expect(panorama?.proprietario?.nome).toBe("Maria Dona");
+    expect(panorama?.proprietario?.documento !== undefined).toBe(visivel);
+    expect(panorama?.endereco).toMatchObject({ logradouro: "Rua A", cep: "49000000" });
   });
 });

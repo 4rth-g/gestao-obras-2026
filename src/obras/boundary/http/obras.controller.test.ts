@@ -24,7 +24,23 @@ const corpo = {
   uf: "SE",
   inicioPrevisto: "2027-01-10",
   terminoPrevisto: "2027-12-20",
+  logradouro: "Rua A",
+  numero: "10",
+  bairro: "Centro",
+  cep: "49000000",
+  proprietarioId: "PROP-1",
 };
+
+/** Repositório em memória com o proprietário PROP-1 já cadastrado. */
+function repositorioComProprietario() {
+  const repositorio = repositorioObrasEmMemoria();
+  void repositorio.cadastrarProprietario({
+    tipoPessoa: "Física",
+    nome: "Maria Dona",
+    documento: "52998224725",
+  });
+  return repositorio;
+}
 
 describe("ObrasController", () => {
   it("cadastra, lista e recusa nome repetido com 409", async () => {
@@ -32,7 +48,7 @@ describe("ObrasController", () => {
     const modulo = await Test.createTestingModule({
       controllers: [ObrasController],
       providers: [
-        { provide: REPOSITORIO_OBRAS, useValue: repositorioObrasEmMemoria() },
+        { provide: REPOSITORIO_OBRAS, useValue: repositorioComProprietario() },
         { provide: DIRETORIO_USUARIOS, useValue: diretorioEmMemoria() },
       ],
     }).compile();
@@ -52,7 +68,7 @@ describe("ObrasController", () => {
     const modulo = await Test.createTestingModule({
       controllers: [ObrasController],
       providers: [
-        { provide: REPOSITORIO_OBRAS, useValue: repositorioObrasEmMemoria() },
+        { provide: REPOSITORIO_OBRAS, useValue: repositorioComProprietario() },
         { provide: DIRETORIO_USUARIOS, useValue: diretorioEmMemoria() },
       ],
     }).compile();

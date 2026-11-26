@@ -1,4 +1,9 @@
-import type { ProfissionalTecnico, ResumoObra } from "../entity/esquema-obra.ts";
+import type {
+  DadosCadastroObra,
+  ProfissionalTecnico,
+  Proprietario,
+  ResumoObra,
+} from "../entity/esquema-obra.ts";
 import { Obra, type EstadoObra } from "../entity/obra.ts";
 import type { PapelObra } from "../entity/papel-obra.ts";
 import type { DiretorioUsuarios, UsuarioDiretorio } from "./diretorio-usuarios.ts";
@@ -13,12 +18,15 @@ export function repositorioObrasEmMemoria() {
     [];
   const historico: (RegistroHistorico & { codigo: string })[] = [];
   const profissionais: ProfissionalTecnico[] = [];
+  const proprietarios: Proprietario[] = [];
+  const cadastros = new Map<string, DadosCadastroObra>();
 
   const repositorio: RepositorioObras = {
     existeAtivaComNome: async (nome) => resumos.some((obra) => obra.nome === nome),
     cadastrar: async (dados, gestorId) => {
       const codigo = `OBR-${resumos.length + 1}`;
       resumos.push({ ...dados, codigo, situacao: "Em planejamento", gestorId });
+      cadastros.set(codigo, dados);
       estados.set(codigo, {
         codigo,
         situacao: "Em planejamento",
@@ -49,6 +57,9 @@ export function repositorioObrasEmMemoria() {
         situacao: estado.situacao,
         tecnicoId,
         tecnicoNome: tecnicoNome ?? null,
+        endereco: cadastros.get(codigo) ?? null,
+        proprietario:
+          proprietarios.find((dono) => dono.id === cadastros.get(codigo)?.proprietarioId) ?? null,
         inicioReal,
         terminoReal,
         versao,
@@ -115,8 +126,17 @@ export function repositorioObrasEmMemoria() {
       profissionais.push({ ...dados, id });
       return id;
     },
+    buscarProprietario: async (documento) =>
+      proprietarios.find((dono) => dono.documento === documento),
+    obterProprietario: async (id) => proprietarios.find((dono) => dono.id === id),
+    cadastrarProprietario: async (dados) => {
+      if (proprietarios.some((dono) => dono.documento === dados.documento)) return undefined;
+      const id = `PROP-${proprietarios.length + 1}`;
+      proprietarios.push({ ...dados, id });
+      return id;
+    },
   };
-  return Object.assign(repositorio, { estados, vinculos, historico, profissionais });
+  return Object.assign(repositorio, { estados, vinculos, historico, profissionais, proprietarios });
 }
 
 /** Diretório de usuários em memória, só para testes. */

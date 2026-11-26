@@ -11,11 +11,13 @@ import type {
 import type { RegistroHistorico } from "../../control/repositorio-obras.ts";
 import type {
   DadosAlterarSituacao,
-  DadosObra,
+  DadosCadastroObra,
   DadosProfissionalTecnico,
   ProfissionalTecnico,
+  Proprietario,
 } from "../../entity/esquema-obra.ts";
 import type { ResultadoCadastroProfissional } from "../../control/manter-profissionais.ts";
+import type { ResultadoCadastroProprietario } from "../../control/manter-proprietarios.ts";
 import { requisitar } from "../../../web/clienteHttp.ts";
 
 export async function buscarObras(): Promise<ObraListada[]> {
@@ -27,7 +29,7 @@ export async function buscarObras(): Promise<ObraListada[]> {
 /** Além dos resultados do caso de uso, a API pode recusar por falta de login ou de perfil. */
 export type RespostaCadastro = ResultadoCadastro | { tipo: "SemPermissao" };
 
-export async function enviarObra(dados: DadosObra): Promise<RespostaCadastro> {
+export async function enviarObra(dados: DadosCadastroObra): Promise<RespostaCadastro> {
   const resposta = await requisitar("/api/obras", {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -138,4 +140,32 @@ export async function enviarResponsavelTecnico(
   });
   if (resposta.status === 401) return { tipo: "SemPermissao" };
   return (await resposta.json()) as ResultadoDadosGerais;
+}
+
+// UC-OBR-07 Proprietários
+
+/** Busca pelo documento completo; undefined se não houver (A1 do UC-OBR-01). */
+export async function buscarProprietarioPorDocumento(
+  documento: string,
+): Promise<Proprietario | undefined> {
+  const resposta = await requisitar(
+    `/api/proprietarios?documento=${encodeURIComponent(documento)}`,
+  );
+  if (resposta.status === 404) return undefined;
+  if (!resposta.ok) throw new Error(`Falha ao buscar o proprietário (${resposta.status})`);
+  return (await resposta.json()) as Proprietario;
+}
+
+export async function enviarProprietario(dados: {
+  tipoPessoa: string;
+  nome: string;
+  documento: string;
+}): Promise<ResultadoCadastroProprietario> {
+  const resposta = await requisitar("/api/proprietarios", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(dados),
+  });
+  if (resposta.status === 401) return { tipo: "SemPermissao" };
+  return (await resposta.json()) as ResultadoCadastroProprietario;
 }

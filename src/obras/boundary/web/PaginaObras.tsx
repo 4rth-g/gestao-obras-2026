@@ -3,10 +3,16 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
-import { esquemaObra, TIPOS_OBRA, UFS, type DadosObra } from "../../entity/esquema-obra.ts";
+import {
+  esquemaCadastroObra,
+  TIPOS_OBRA,
+  UFS,
+  type DadosCadastroObra,
+} from "../../entity/esquema-obra.ts";
 import { buscarObras, enviarObra } from "./cliente-obras.ts";
 import { useNomeUsuario } from "./nome-usuario.ts";
 import { usePerfis } from "./perfis-usuario.ts";
+import { ProprietarioDaObra } from "./ProprietarioDaObra.tsx";
 import "./obras.css";
 
 /** Tela de exemplo do módulo Obras: lista (TanStack Query) + cadastro (React Hook Form + Zod). */
@@ -23,12 +29,13 @@ export function PaginaObras() {
     handleSubmit,
     reset,
     setError,
+    setValue,
     formState: { errors, isSubmitting },
-  } = useForm<DadosObra>({ resolver: zodResolver(esquemaObra) });
+  } = useForm<DadosCadastroObra>({ resolver: zodResolver(esquemaCadastroObra) });
 
   const cadastro = useMutation({ mutationFn: enviarObra });
 
-  async function enviar(dados: DadosObra) {
+  async function enviar(dados: DadosCadastroObra) {
     const resultado = await cadastro.mutateAsync(dados);
     switch (resultado.tipo) {
       case "Cadastrada":
@@ -38,7 +45,7 @@ export function PaginaObras() {
         break;
       case "CamposInvalidos":
         for (const [campo, mensagem] of Object.entries(resultado.erros)) {
-          setError(campo as keyof DadosObra, { message: mensagem });
+          setError(campo as keyof DadosCadastroObra, { message: mensagem });
         }
         break;
       case "NomeEmUso":
@@ -88,6 +95,29 @@ export function PaginaObras() {
               ))}
             </select>
           </label>
+
+          {(
+            [
+              ["logradouro", "Logradouro"],
+              ["numero", "Número (ou S/N)"],
+              ["complemento", "Complemento (opcional)"],
+              ["bairro", "Bairro"],
+              ["cep", "CEP"],
+            ] as const
+          ).map(([campo, rotulo]) => (
+            <div key={campo}>
+              <label>
+                {rotulo} <input {...register(campo)} />
+              </label>
+              {errors[campo] && <p role="alert">{errors[campo].message}</p>}
+            </div>
+          ))}
+
+          <input type="hidden" {...register("proprietarioId")} />
+          <ProprietarioDaObra
+            aoEscolher={(id) => setValue("proprietarioId", id, { shouldValidate: true })}
+          />
+          {errors.proprietarioId && <p role="alert">{errors.proprietarioId.message}</p>}
 
           <label>
             Início previsto <input type="date" {...register("inicioPrevisto")} />

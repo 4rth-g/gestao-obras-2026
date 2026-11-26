@@ -1,8 +1,10 @@
 import type {
-  DadosObra,
+  DadosCadastroObra,
   DadosProfissionalTecnico,
+  DadosProprietario,
   PanoramaObra,
   ProfissionalTecnico,
+  Proprietario,
   ResumoObra,
 } from "../entity/esquema-obra.ts";
 import type { Obra } from "../entity/obra.ts";
@@ -35,7 +37,7 @@ export type AlteracaoVinculos =
  */
 export interface RepositorioObras {
   existeAtivaComNome(nome: string): Promise<boolean>;
-  cadastrar(dados: DadosObra, gestorId: string): Promise<string>;
+  cadastrar(dados: DadosCadastroObra, gestorId: string): Promise<string>;
   listar(usuario: UsuarioAutenticado): Promise<ResumoObra[]>;
   obterPanorama(codigo: string): Promise<PanoramaObra | undefined>;
   /** Histórico da obra, do mais recente para o mais antigo (RF-OBR-42). */
@@ -59,4 +61,9 @@ export interface RepositorioObras {
   obterProfissional(id: string): Promise<ProfissionalTecnico | undefined>;
   /** Devolve o id, ou undefined se a combinação conselho, UF e registro já existe (RF-OBR-10). */
   cadastrarProfissional(dados: DadosProfissionalTecnico): Promise<string | undefined>;
+  /** Proprietário pelo documento completo, só dígitos (RF-OBR-07). */
+  buscarProprietario(documento: string): Promise<Proprietario | undefined>;
+  obterProprietario(id: string): Promise<Proprietario | undefined>;
+  /** Devolve o id, ou undefined se o documento já está cadastrado (RF-OBR-08). */
+  cadastrarProprietario(dados: DadosProprietario): Promise<string | undefined>;
 }
