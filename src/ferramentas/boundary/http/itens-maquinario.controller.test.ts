@@ -10,6 +10,8 @@ import { ItensMaquinarioController } from "./itens-maquinario.controller.ts";
 
 import { CONSULTA_ITENS_MAQUINARIO } from "../../control/repositorio-listagem-itens.ts";
 
+import { REPOSITORIO_ALTERACAO_ITENS } from "../../control/repositorio-alteracao-itens.ts";
+
 function repositorioEmMemoria(): RepositorioItensMaquinario {
   const identificacoes = new Set<string>();
   let numero = 0;
@@ -41,6 +43,20 @@ async function criarController() {
         provide: CONSULTA_ITENS_MAQUINARIO,
         useValue: {
           listar: async () => [],
+        },
+      },
+
+      {
+        provide: REPOSITORIO_ALTERACAO_ITENS,
+        useValue: {
+          buscarPorId: async () => ({
+            tipo: "equipamento",
+            origem: "proprio",
+            identificacao: "BET-001",
+            itemPedidoId: null,
+          }),
+          identificacaoEmOutroItem: async () => false,
+          alterar: async () => {},
         },
       },
     ],
@@ -104,5 +120,36 @@ describe("ItensMaquinarioController", () => {
     await expect(controller.listar({ tipo: "veiculo" })).rejects.toBeInstanceOf(
       BadRequestException,
     );
+  });
+
+  // UC-FER-01 / RF-FER-01 — Alteração pela API.
+  it("altera item valido", async () => {
+    const controller = await criarController();
+
+    const id = "123e4567-e89b-42d3-a456-426614174000";
+
+    const resultado = await controller.alterar(id, {
+      descricao: "Betoneira atualizada",
+      categoria: "Maquinas",
+      identificacao: "BET-002",
+      diaria: 150.5,
+      ativo: true,
+    });
+
+    expect(resultado).toEqual({ tipo: "Alterado", id });
+  });
+
+  it("rejeita diaria imprecisa na alteracao", async () => {
+    const controller = await criarController();
+
+    await expect(
+      controller.alterar("123e4567-e89b-42d3-a456-426614174000", {
+        descricao: "Betoneira atualizada",
+        categoria: "Maquinas",
+        identificacao: "BET-002",
+        diaria: 0.001,
+        ativo: true,
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
   });
 });

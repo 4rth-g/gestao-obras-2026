@@ -5,6 +5,11 @@ import type { RepositorioItensMaquinario } from "../control/repositorio-itens-ma
 import { IdentificacaoDuplicadaError } from "../control/repositorio-itens-maquinario.ts";
 import { ehErroIdentificacaoDuplicada } from "./erro-identificacao-prisma.ts";
 import { deReais } from "../../compartilhado/dinheiro.ts";
+import type {
+  RepositorioAlteracaoItens,
+  ItemParaAlteracao,
+} from "../control/repositorio-alteracao-itens.ts";
+import type { DadosAlteracaoItemMaquinario } from "../entity/esquema-alteracao-item-maquinario.ts";
 
 // UC-FER-01 / RF-FER-01:
 // Converter uma diária validada em centavos e depois em decimal exato para o banco.
@@ -20,7 +25,9 @@ function diariaParaDecimal(diaria: number | null | undefined): string | null {
 }
 
 @Injectable()
-export class RepositorioItensMaquinarioPrisma implements RepositorioItensMaquinario {
+export class RepositorioItensMaquinarioPrisma
+  implements RepositorioItensMaquinario, RepositorioAlteracaoItens
+{
   constructor(private readonly prisma: PrismaService) {}
 
   async existeComIdentificacao(identificacao: string): Promise<boolean> {
@@ -87,5 +94,51 @@ export class RepositorioItensMaquinarioPrisma implements RepositorioItensMaquina
 
         throw erro;
       });
+  }
+  // UC-FER-01 / RF-FER-01 — Consultar item antes da alteração.
+  async buscarPorId(id: string): Promise<ItemParaAlteracao | null> {
+    return this.prisma.cliente.itemMaquinario.findUnique({
+      where: { id },
+      select: {
+        tipo: true,
+        origem: true,
+        identificacao: true,
+        itemPedidoId: true,
+      },
+    });
+  }
+
+  // UC-FER-01 / RF-FER-01 — Preservar identificação única.
+  async identificacaoEmOutroItem(identificacao: string, id: string): Promise<boolean> {
+    const total = await this.prisma.cliente.itemMaquinario.count({
+      where: {
+        identificacao,
+        id: { not: id },
+      },
+    });
+
+    return total > 0;
+  }
+
+  // UC-FER-01 / RF-FER-01 — Atualizar campos permitidos.
+  async alterar(id: string, dados: DadosAlteracaoItemMaquinario): Promise<void> {
+    try {
+      await this.prisma.cliente.itemMaquinario.update({
+        where: { id },
+        data: {
+          descricao: dados.descricao,
+          categoria: dados.categoria,
+          identificacao: dados.identificacao,
+          diaria: diariaParaDecimal(dados.diaria),
+          ativo: dados.ativo,
+        },
+      });
+    } catch (erro) {
+      if (ehErroIdentificacaoDuplicada(erro)) {
+        throw new IdentificacaoDuplicadaError();
+      }
+
+      throw erro;
+    }
   }
 }

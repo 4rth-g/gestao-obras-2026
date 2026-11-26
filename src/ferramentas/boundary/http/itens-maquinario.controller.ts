@@ -8,8 +8,18 @@ import {
   InternalServerErrorException,
   Post,
   Query,
+  Put,
+  Param,
+  NotFoundException,
 } from "@nestjs/common";
+import { alterarItemMaquinario } from "../../control/alterar-item-maquinario.ts";
 
+import {
+  REPOSITORIO_ALTERACAO_ITENS,
+  type RepositorioAlteracaoItens,
+} from "../../control/repositorio-alteracao-itens.ts";
+
+import { esquemaAlteracaoItemMaquinario } from "../../entity/esquema-alteracao-item-maquinario.ts";
 import { ApiBearerAuth, ApiBody, ApiTags } from "@nestjs/swagger";
 import { z } from "zod";
 
@@ -39,6 +49,9 @@ export class ItensMaquinarioController {
 
     @Inject(CONSULTA_ITENS_MAQUINARIO)
     private readonly consulta: ConsultaItensMaquinario,
+
+    @Inject(REPOSITORIO_ALTERACAO_ITENS)
+    private readonly alteracao: RepositorioAlteracaoItens,
   ) {}
 
   // UC-FER-01 / T-FER-1 — Listar e filtrar itens.
@@ -75,6 +88,35 @@ export class ItensMaquinarioController {
 
       case "DadosInvalidos":
         throw new BadRequestException(resultado);
+
+      case "IdentificacaoEmUso":
+        throw new ConflictException(resultado);
+
+      case "ErroInterno":
+        throw new InternalServerErrorException(resultado);
+    }
+  }
+
+  // UC-FER-01 / RF-FER-01 — Alteração de item.
+  @Put(":id")
+  @Perfis("gestor", "administrador")
+  @ApiBody({
+    schema: z.toJSONSchema(esquemaAlteracaoItemMaquinario, {
+      io: "input",
+    }) as object,
+  })
+  async alterar(@Param("id") id: string, @Body() corpo: unknown) {
+    const resultado = await alterarItemMaquinario(id, corpo, this.alteracao);
+
+    switch (resultado.tipo) {
+      case "Alterado":
+        return resultado;
+
+      case "DadosInvalidos":
+        throw new BadRequestException(resultado);
+
+      case "NaoEncontrado":
+        throw new NotFoundException(resultado);
 
       case "IdentificacaoEmUso":
         throw new ConflictException(resultado);
