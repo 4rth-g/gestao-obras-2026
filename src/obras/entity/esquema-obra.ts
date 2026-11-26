@@ -70,6 +70,14 @@ export type ResumoObra = DadosObra & {
   readonly gestorId: string | null;
 };
 
+/** Panorama da obra (T-OBR-3, RF-OBR-38): dados gerais, situação e datas previstas e reais. */
+export type PanoramaObra = ResumoObra & {
+  readonly tecnicoId: string | null;
+  readonly inicioReal: string | null;
+  readonly terminoReal: string | null;
+  readonly versao: number;
+};
+
 /** Corpo da alteração de situação (UC-OBR-05); a versão é a que a tela leu (RF-OBR-20). */
 export const esquemaAlterarSituacao = z.object({
   destino: z.enum(SITUACOES_OBRA, "Escolha a nova situação"),

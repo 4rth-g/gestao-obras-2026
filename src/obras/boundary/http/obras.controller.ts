@@ -58,10 +58,29 @@ export class ObrasController {
   }
 
   @Get(":codigo")
-  async consultar(@Param("codigo") codigo: string, @UsuarioAtual() usuario: UsuarioAutenticado) {
-    const obra = await this.aplicacao.consultar(usuario, codigo);
-    if (!obra) throw new NotFoundException({ tipo: "ObraNaoEncontrada" });
-    return obra;
+  async consultarPanorama(
+    @Param("codigo") codigo: string,
+    @UsuarioAtual() usuario: UsuarioAutenticado,
+  ) {
+    const panorama = await this.aplicacao.consultarPanorama(usuario, codigo);
+    if (!panorama) throw new NotFoundException({ tipo: "ObraNaoEncontrada" });
+    return panorama;
+  }
+
+  @Get(":codigo/historico")
+  async consultarHistorico(
+    @Param("codigo") codigo: string,
+    @UsuarioAtual() usuario: UsuarioAutenticado,
+  ) {
+    const resultado = await this.aplicacao.consultarHistorico(usuario, codigo);
+    switch (resultado.tipo) {
+      case "Historico":
+        return resultado.registros;
+      case "ObraNaoEncontrada":
+        throw new NotFoundException(resultado);
+      case "SemPermissao":
+        throw new ForbiddenException(resultado);
+    }
   }
 
   @Patch(":codigo/situacao")

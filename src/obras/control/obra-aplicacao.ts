@@ -3,7 +3,9 @@ import type { UsuarioAutenticado } from "../../compartilhado/usuario.ts";
 import type { ResultadoTransicao } from "../entity/obra.ts";
 import { pode } from "../entity/permissoes-obra.ts";
 import { transicoesPossiveis, type SituacaoObra } from "../entity/situacao-obra.ts";
-import type { RepositorioObras } from "./repositorio-obras.ts";
+import type { PanoramaObra } from "../entity/esquema-obra.ts";
+import { indicadoresVisiveis, type IndicadorObra } from "../entity/indicadores-obra.ts";
+import type { RegistroHistorico, RepositorioObras } from "./repositorio-obras.ts";
 
 /** Resultados das operações sobre uma obra existente (ResultadoObra da figura 13 da P2). */
 export type ResultadoObra =
@@ -13,15 +15,17 @@ export type ResultadoObra =
   | { tipo: "Conflito" } // E1, RF-OBR-20: outro usuário alterou a obra antes
   | { tipo: "FalhaAoGravar" };
 
-/** Dados da obra para a tela, com as transições que o usuário pode executar agora. */
-export type ConsultaObra = {
-  codigo: string;
-  situacao: SituacaoObra;
-  inicioReal: string | null;
-  terminoReal: string | null;
-  versao: number;
-  transicoes: SituacaoObra[];
+/** Panorama da obra (T-OBR-3) e o que o usuário pode fazer nele. */
+export type ConsultaPanorama = PanoramaObra & {
+  transicoes: SituacaoObra[]; // vazio se não pode alterar a situação (UC-OBR-05, passo 1)
+  podeConsultarHistorico: boolean;
+  indicadores: IndicadorObra[]; // categorias visíveis ao usuário (RF-OBR-39)
 };
+
+export type ResultadoHistorico =
+  | { tipo: "Historico"; registros: RegistroHistorico[] }
+  | { tipo: "ObraNaoEncontrada" }
+  | { tipo: "SemPermissao" };
 
 const dataDeHoje = () => new Date().toISOString().slice(0, 10);
 
@@ -32,15 +36,33 @@ export class ObraAplicacao {
     private readonly hoje: () => string = dataDeHoje,
   ) {}
 
-  /** Obra que o usuário pode consultar; quem não pode recebe "não encontrada". */
-  async consultar(usuario: UsuarioAutenticado, codigo: string): Promise<ConsultaObra | undefined> {
-    const obra = await this.obras.obterParaAtualizacao(codigo);
-    const papeis = obra ? await this.obras.papeisDoUsuario(codigo, usuario.id) : [];
-    if (!obra || !pode(usuario, "Consultar obra", papeis)) return undefined;
-    const podeAlterar = pode(usuario, "Alterar dados e situação", papeis);
-    const { situacao, inicioReal, terminoReal, versao } = obra;
-    const transicoes = podeAlterar ? transicoesPossiveis(situacao) : []; // UC-OBR-05, passo 1
-    return { codigo, situacao, inicioReal, terminoReal, versao, transicoes };
+  /** UC-OBR-03 Consultar panorama da obra; quem não pode consultar recebe "não encontrada". */
+  async consultarPanorama(
+    usuario: UsuarioAutenticado,
+    codigo: string,
+  ): Promise<ConsultaPanorama | undefined> {
+    const panorama = await this.obras.obterPanorama(codigo);
+    const papeis = panorama ? await this.obras.papeisDoUsuario(codigo, usuario.id) : [];
+    if (!panorama || !pode(usuario, "Consultar obra", papeis)) return undefined;
+    return {
+      ...panorama,
+      transicoes: pode(usuario, "Alterar dados e situação", papeis)
+        ? transicoesPossiveis(panorama.situacao)
+        : [],
+      podeConsultarHistorico: pode(usuario, "Consultar histórico", papeis),
+      indicadores: indicadoresVisiveis(usuario, papeis),
+    };
+  }
+
+  /** Histórico da obra (T-OBR-6), do mais recente para o mais antigo (RF-OBR-42). */
+  async consultarHistorico(
+    usuario: UsuarioAutenticado,
+    codigo: string,
+  ): Promise<ResultadoHistorico> {
+    const panorama = await this.consultarPanorama(usuario, codigo);
+    if (!panorama) return falha("ObraNaoEncontrada");
+    if (!panorama.podeConsultarHistorico) return falha("SemPermissao");
+    return { tipo: "Historico", registros: await this.obras.listarHistorico(codigo) };
   }
 
   /** UC-OBR-05 Alterar situação da obra. */

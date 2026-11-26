@@ -1,5 +1,6 @@
 import type { ResultadoCadastro } from "../../control/cadastrar-obra.ts";
-import type { ConsultaObra, ResultadoObra } from "../../control/obra-aplicacao.ts";
+import type { ConsultaPanorama, ResultadoObra } from "../../control/obra-aplicacao.ts";
+import type { RegistroHistorico } from "../../control/repositorio-obras.ts";
 import type { DadosAlterarSituacao, DadosObra, ResumoObra } from "../../entity/esquema-obra.ts";
 import { requisitar } from "../../../web/clienteHttp.ts";
 
@@ -22,10 +23,16 @@ export async function enviarObra(dados: DadosObra): Promise<RespostaCadastro> {
   return (await resposta.json()) as ResultadoCadastro;
 }
 
-export async function buscarObra(codigo: string): Promise<ConsultaObra> {
+export async function buscarPanorama(codigo: string): Promise<ConsultaPanorama> {
   const resposta = await requisitar(`/api/obras/${encodeURIComponent(codigo)}`);
   if (!resposta.ok) throw new Error(`Falha ao consultar a obra (${resposta.status})`);
-  return (await resposta.json()) as ConsultaObra;
+  return (await resposta.json()) as ConsultaPanorama;
+}
+
+export async function buscarHistorico(codigo: string): Promise<RegistroHistorico[]> {
+  const resposta = await requisitar(`/api/obras/${encodeURIComponent(codigo)}/historico`);
+  if (!resposta.ok) throw new Error(`Falha ao consultar o histórico (${resposta.status})`);
+  return (await resposta.json()) as RegistroHistorico[];
 }
 
 export async function enviarSituacao(

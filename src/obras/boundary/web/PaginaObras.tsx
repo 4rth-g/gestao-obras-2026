@@ -2,31 +2,14 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useAuth } from "react-oidc-context";
 import { Link } from "react-router";
 import { esquemaObra, TIPOS_OBRA, UFS, type DadosObra } from "../../entity/esquema-obra.ts";
 import { buscarObras, enviarObra } from "./cliente-obras.ts";
-
-/** Usuário logado, como o token do Keycloak o descreve. */
-type UsuarioLogado = { id: string | undefined; nome: string | undefined };
-
-/**
- * Gestor responsável na lista (RF-OBR-13). O banco guarda só o id do Keycloak; o nome só é
- * conhecido quando o gestor é o próprio usuário logado.
- */
-function descreverGestor(gestorId: string | null, usuarioLogado: UsuarioLogado): string {
-  if (gestorId === null) return "—";
-  if (gestorId === usuarioLogado.id) return usuarioLogado.nome ?? gestorId;
-  return gestorId;
-}
+import { useNomeUsuario } from "./nome-usuario.ts";
 
 /** Tela de exemplo do módulo Obras: lista (TanStack Query) + cadastro (React Hook Form + Zod). */
 export function PaginaObras() {
-  const auth = useAuth();
-  const usuarioLogado: UsuarioLogado = {
-    id: auth.user?.profile.sub,
-    nome: auth.user?.profile.name,
-  };
+  const nomeUsuario = useNomeUsuario(); // gestor responsável (RF-OBR-13)
   const consulta = useQuery({ queryKey: ["obras"], queryFn: buscarObras });
   const clienteQuery = useQueryClient();
   const [aviso, setAviso] = useState<string | null>(null);
@@ -141,7 +124,7 @@ export function PaginaObras() {
                   {obra.cidade}/{obra.uf}
                 </td>
                 <td>{obra.situacao}</td>
-                <td>{descreverGestor(obra.gestorId, usuarioLogado)}</td>
+                <td>{nomeUsuario(obra.gestorId)}</td>
               </tr>
             ))}
           </tbody>

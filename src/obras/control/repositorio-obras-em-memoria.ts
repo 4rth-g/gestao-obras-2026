@@ -1,14 +1,14 @@
 import type { ResumoObra } from "../entity/esquema-obra.ts";
 import { Obra, type EstadoObra } from "../entity/obra.ts";
 import type { PapelObra } from "../entity/papel-obra.ts";
-import type { OperacaoHistorico, RepositorioObras } from "./repositorio-obras.ts";
+import type { RegistroHistorico, RepositorioObras } from "./repositorio-obras.ts";
 
 /** Repositório em memória, só para testes: exercita o control sem banco de dados. */
 export function repositorioObrasEmMemoria() {
   const resumos: ResumoObra[] = [];
   const estados = new Map<string, EstadoObra>();
   const vinculos: { codigo: string; usuarioId: string; papel: PapelObra }[] = [];
-  const historico: (OperacaoHistorico & { codigo: string })[] = [];
+  const historico: (RegistroHistorico & { codigo: string })[] = [];
 
   const repositorio: RepositorioObras = {
     existeAtivaComNome: async (nome) => resumos.some((obra) => obra.nome === nome),
@@ -24,9 +24,19 @@ export function repositorioObrasEmMemoria() {
         versao: 0,
       });
       vinculos.push({ codigo, usuarioId: gestorId, papel: "Gestor da obra" });
+      historico.push({ codigo, autorId: gestorId, operacao: "Cadastro da obra", instante: "" });
       return codigo;
     },
     listar: async () => resumos,
+    obterPanorama: async (codigo) => {
+      const resumo = resumos.find((obra) => obra.codigo === codigo);
+      const estado = estados.get(codigo);
+      if (!resumo || !estado) return undefined;
+      const { tecnicoId, inicioReal, terminoReal, versao } = estado;
+      return { ...resumo, situacao: estado.situacao, tecnicoId, inicioReal, terminoReal, versao };
+    },
+    listarHistorico: async (codigo) =>
+      historico.filter((registro) => registro.codigo === codigo).reverse(),
     obterParaAtualizacao: async (codigo) => {
       const estado = estados.get(codigo);
       return estado && new Obra(estado);
@@ -46,7 +56,7 @@ export function repositorioObrasEmMemoria() {
         terminoReal,
         versao: obra.versao + 1,
       });
-      historico.push({ codigo, ...operacao });
+      historico.push({ codigo, ...operacao, instante: new Date().toISOString() });
       return true;
     },
   };

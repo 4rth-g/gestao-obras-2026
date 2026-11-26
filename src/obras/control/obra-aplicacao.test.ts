@@ -45,14 +45,14 @@ describe("ObraAplicacao.alterarSituacao (UC-OBR-05)", () => {
       nova: "Cancelada",
     });
     expect(repositorio.estados.get("OBR-1")).toMatchObject({ situacao: "Cancelada", versao: 1 });
-    expect(repositorio.historico).toEqual([
-      {
-        codigo: "OBR-1",
-        autorId: gestor.id,
-        operacao: "Alteração de situação", // RF-OBR-40
-        atributos: { anterior: "Em planejamento", nova: "Cancelada", justificativa: JUSTIFICATIVA },
-      },
+    expect(repositorio.historico.map((registro) => registro.operacao)).toEqual([
+      "Cadastro da obra",
+      "Alteração de situação", // RF-OBR-40
     ]);
+    expect(repositorio.historico.at(-1)).toMatchObject({
+      autorId: gestor.id,
+      atributos: { anterior: "Em planejamento", nova: "Cancelada", justificativa: JUSTIFICATIVA },
+    });
   });
 
   it("grava a data de hoje ao iniciar a obra (RF-OBR-24)", async () => {
@@ -87,7 +87,7 @@ describe("ObraAplicacao.alterarSituacao (UC-OBR-05)", () => {
     if (papel) repositorio.vinculos.push({ codigo: "OBR-1", usuarioId: ator.id, papel });
     const resultado = await aplicacao.alterarSituacao(ator, "OBR-1", "Cancelada", JUSTIFICATIVA, 0);
     expect(resultado.tipo).toBe("SemPermissao");
-    expect(repositorio.historico).toEqual([]);
+    expect(repositorio.historico).toHaveLength(1); // só o cadastro
   });
 
   it("aceita Administrador sem vínculo", async () => {
@@ -120,7 +120,7 @@ describe("ObraAplicacao.alterarSituacao (UC-OBR-05)", () => {
     const { repositorio, aplicacao } = await cenario();
     const resultado = await aplicacao.alterarSituacao(gestor, "OBR-1", "Cancelada", "curta", 0);
     expect(resultado.tipo).toBe("JustificativaCurta");
-    expect(repositorio.historico).toEqual([]);
+    expect(repositorio.historico).toHaveLength(1); // só o cadastro
     expect(repositorio.estados.get("OBR-1")?.versao).toBe(0);
   });
 
@@ -137,5 +137,64 @@ describe("ObraAplicacao.alterarSituacao (UC-OBR-05)", () => {
       0,
     );
     expect(resultado.tipo).toBe("FalhaAoGravar");
+  });
+});
+
+describe("ObraAplicacao.consultarPanorama (UC-OBR-03)", () => {
+  it("devolve dados gerais, situação e datas para quem tem vínculo (RF-OBR-38)", async () => {
+    const { aplicacao } = await cenario();
+    const panorama = await aplicacao.consultarPanorama(gestor, "OBR-1");
+    expect(panorama).toMatchObject({
+      codigo: "OBR-1",
+      nome: "Residencial Jardim Rosa",
+      situacao: "Em planejamento",
+      inicioPrevisto: "2027-01-10",
+      inicioReal: null,
+      transicoes: ["Em execução", "Cancelada"],
+      podeConsultarHistorico: true,
+    });
+    expect(panorama?.indicadores).toHaveLength(7);
+  });
+
+  it("não revela a obra a quem não tem vínculo", async () => {
+    const { aplicacao } = await cenario();
+    expect(
+      await aplicacao.consultarPanorama(usuario("OUTRO-1", "gestor"), "OBR-1"),
+    ).toBeUndefined();
+  });
+
+  it("Cliente vê só Cronograma, Custos e Controle operacional, sem alterar nem ver o histórico", async () => {
+    const { repositorio, aplicacao } = await cenario();
+    const cliente = usuario("CLIENTE-1", "padrao");
+    repositorio.vinculos.push({ codigo: "OBR-1", usuarioId: cliente.id, papel: "Cliente" });
+    const panorama = await aplicacao.consultarPanorama(cliente, "OBR-1");
+    expect(panorama?.indicadores.map((indicador) => indicador.categoria)).toEqual([
+      "Cronograma",
+      "Custos",
+      "Controle operacional",
+    ]);
+    expect(panorama).toMatchObject({ transicoes: [], podeConsultarHistorico: false });
+  });
+});
+
+describe("ObraAplicacao.consultarHistorico (T-OBR-6)", () => {
+  it("lista do mais recente para o mais antigo (RF-OBR-42)", async () => {
+    const { aplicacao } = await cenario();
+    await aplicacao.alterarSituacao(gestor, "OBR-1", "Cancelada", JUSTIFICATIVA, 0);
+    const resultado = await aplicacao.consultarHistorico(gestor, "OBR-1");
+    expect(
+      resultado.tipo === "Historico" && resultado.registros.map((registro) => registro.operacao),
+    ).toEqual(["Alteração de situação", "Cadastro da obra"]);
+  });
+
+  it("recusa a quem não tem permissão de consultar o histórico", async () => {
+    const { repositorio, aplicacao } = await cenario();
+    const integrante = usuario("INTEGRANTE-1", "padrao");
+    repositorio.vinculos.push({
+      codigo: "OBR-1",
+      usuarioId: integrante.id,
+      papel: "Integrante da equipe",
+    });
+    expect((await aplicacao.consultarHistorico(integrante, "OBR-1")).tipo).toBe("SemPermissao");
   });
 });

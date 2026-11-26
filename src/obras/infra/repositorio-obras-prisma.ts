@@ -1,9 +1,13 @@
 import { Injectable } from "@nestjs/common";
 import { PrismaService } from "../../servidor/prisma.service.ts";
-import type { OperacaoHistorico, RepositorioObras } from "../control/repositorio-obras.ts";
+import type {
+  OperacaoHistorico,
+  RegistroHistorico,
+  RepositorioObras,
+} from "../control/repositorio-obras.ts";
 import { Obra } from "../entity/obra.ts";
 import { papelObraValido, type PapelObra } from "../entity/papel-obra.ts";
-import type { DadosObra, ResumoObra, TipoObra } from "../entity/esquema-obra.ts";
+import type { DadosObra, PanoramaObra, ResumoObra, TipoObra } from "../entity/esquema-obra.ts";
 import type { UsuarioAutenticado } from "../../compartilhado/usuario.ts";
 import type { SituacaoObra } from "../entity/situacao-obra.ts";
 import { CodigoObra } from "../entity/codigo-obra.ts";
@@ -11,6 +15,33 @@ import { CodigoObra } from "../entity/codigo-obra.ts";
 /** "2027-01-10" ↔ Date (campos @db.Date não têm hora; usa-se UTC para não mudar de dia). */
 const paraData = (iso: string) => new Date(`${iso}T00:00:00Z`);
 const paraIso = (data: Date) => data.toISOString().slice(0, 10);
+
+/** Linha da tabela obra → ResumoObra (lista e panorama). */
+function paraResumo(linha: {
+  codigo: string;
+  nome: string;
+  tipo: string;
+  cidade: string;
+  uf: string;
+  inicioPrevisto: Date;
+  terminoPrevisto: Date;
+  situacao: string;
+  gestorId: string | null;
+  descricao: string | null;
+}): ResumoObra {
+  return {
+    codigo: linha.codigo,
+    nome: linha.nome,
+    tipo: linha.tipo as TipoObra,
+    cidade: linha.cidade,
+    uf: linha.uf as ResumoObra["uf"],
+    inicioPrevisto: paraIso(linha.inicioPrevisto),
+    terminoPrevisto: paraIso(linha.terminoPrevisto),
+    situacao: linha.situacao as SituacaoObra,
+    gestorId: linha.gestorId,
+    ...(linha.descricao ? { descricao: linha.descricao } : {}),
+  };
+}
 
 /** Implementação do RepositorioObras com PostgreSQL (Prisma). */
 @Injectable()
@@ -61,21 +92,32 @@ export class RepositorioObrasPrisma implements RepositorioObras {
         : { vinculos: { some: { usuarioId: usuario.id, revogadoEm: null } } },
       orderBy: { nome: "asc" },
     });
-    return linhas.map(
-      (linha) =>
-        ({
-          codigo: linha.codigo,
-          nome: linha.nome,
-          tipo: linha.tipo as TipoObra,
-          cidade: linha.cidade,
-          uf: linha.uf as ResumoObra["uf"],
-          inicioPrevisto: paraIso(linha.inicioPrevisto),
-          terminoPrevisto: paraIso(linha.terminoPrevisto),
-          situacao: linha.situacao as SituacaoObra,
-          gestorId: linha.gestorId,
-          ...(linha.descricao ? { descricao: linha.descricao } : {}),
-        }) satisfies ResumoObra,
-    );
+    return linhas.map(paraResumo);
+  }
+
+  async obterPanorama(codigo: string): Promise<PanoramaObra | undefined> {
+    const linha = await this.prisma.cliente.obra.findUnique({ where: { codigo } });
+    if (!linha) return undefined;
+    return {
+      ...paraResumo(linha),
+      tecnicoId: linha.tecnicoId,
+      inicioReal: linha.inicioReal && paraIso(linha.inicioReal),
+      terminoReal: linha.terminoReal && paraIso(linha.terminoReal),
+      versao: linha.versao,
+    };
+  }
+
+  async listarHistorico(codigo: string): Promise<RegistroHistorico[]> {
+    const linhas = await this.prisma.cliente.historicoObra.findMany({
+      where: { obraCodigo: codigo },
+      orderBy: { instante: "desc" }, // RF-OBR-42
+    });
+    return linhas.map((linha) => ({
+      autorId: linha.autorId,
+      operacao: linha.operacao,
+      instante: linha.instante.toISOString(),
+      ...(linha.atributos ? { atributos: linha.atributos as Record<string, string | null> } : {}),
+    }));
   }
 
   async obterParaAtualizacao(codigo: string): Promise<Obra | undefined> {
