@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { ErrosDeCampo } from "../../../compartilhado/erros-de-campo.ts";
@@ -21,7 +22,8 @@ const CAMPOS_ENDERECO = [
 /**
  * T-OBR-2 Formulário da obra: dados gerais, endereço e proprietário, com as regras da tabela de
  * campos da ERS. Usado no cadastro (UC-OBR-01) e na alteração dos dados gerais (UC-OBR-04).
- * aoEnviar devolve os erros por campo vindos do servidor, ou nada se deu certo.
+ * aoEnviar devolve os erros por campo vindos do servidor ({} quando falhou sem erro de campo),
+ * ou nada se deu certo; só nesse caso o formulário é limpo.
  */
 export function FormularioObra({
   inicial,
@@ -48,12 +50,18 @@ export function FormularioObra({
     ...(inicial ? { defaultValues: inicial } : {}),
   });
 
+  // Muda a cada limpeza para a busca do proprietário recomeçar junto com o formulário.
+  const [limpezas, setLimpezas] = useState(0);
+
   async function enviar(dados: DadosCadastroObra) {
     const erros = await aoEnviar(dados);
     for (const [campo, mensagem] of Object.entries(erros ?? {})) {
       setError(campo as keyof DadosCadastroObra, { message: mensagem });
     }
-    if (!erros && limparAoConcluir) reset();
+    if (!erros && limparAoConcluir) {
+      reset();
+      setLimpezas((total) => total + 1);
+    }
   }
 
   return (
@@ -97,6 +105,7 @@ export function FormularioObra({
 
       <input type="hidden" {...register("proprietarioId")} />
       <ProprietarioDaObra
+        key={limpezas}
         {...(proprietarioAtual ? { atual: proprietarioAtual } : {})}
         aoEscolher={(id) => setValue("proprietarioId", id, { shouldValidate: true })}
       />

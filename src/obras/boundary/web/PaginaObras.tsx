@@ -34,12 +34,12 @@ export function PaginaObras() {
         return { nome: `Já existe uma obra ativa chamada "${resultado.nome}".` };
       case "FalhaAoGravar":
         setAviso("Não foi possível gravar. Nada foi salvo; tente de novo.");
-        return undefined;
+        return {}; // falhou: mantém o que foi digitado
       case "SemPermissao":
         setAviso(
           "Seu perfil de acesso não permite cadastrar obras (exige Gestor ou Administrador).",
         );
-        return undefined;
+        return {}; // falhou: mantém o que foi digitado
     }
   }
 
