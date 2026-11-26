@@ -4,17 +4,22 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   esquemaRegistrarEntrada,
+  esquemaRegistrarSaida,
   esquemaRegistrarTransferencia,
   type DadosEntradaMaterial,
+  type DadosSaidaMaterial,
   type DadosTransferenciaMaterial,
 } from "../../entity/esquema-movimentacao.ts";
 import {
+  buscarAtividadesObra,
   buscarCatalogoMateriais,
   buscarDepositosObra,
   buscarObrasDisponiveis,
+  buscarReservasAtivasObra,
   buscarTransferenciasPendentes,
   enviarConfirmacaoTransferencia,
   enviarEntradaMaterial,
+  enviarSaidaMaterial,
   enviarTransferenciaMaterial,
 } from "./cliente-materiais.ts";
 
@@ -30,6 +35,16 @@ export function PaginaMovimentacoes() {
     queryFn: () => buscarDepositosObra(obraCodigo),
     enabled: Boolean(obraCodigo),
   });
+  const atividades = useQuery({
+    queryKey: ["materiais-atividades", obraCodigo],
+    queryFn: () => buscarAtividadesObra(obraCodigo),
+    enabled: Boolean(obraCodigo),
+  });
+  const reservas = useQuery({
+    queryKey: ["materiais-reservas", obraCodigo],
+    queryFn: () => buscarReservasAtivasObra(obraCodigo),
+    enabled: Boolean(obraCodigo),
+  });
   const pendentes = useQuery({
     queryKey: ["materiais-pendentes", obraCodigo],
     queryFn: () => buscarTransferenciasPendentes(obraCodigo),
@@ -40,11 +55,16 @@ export function PaginaMovimentacoes() {
     resolver: zodResolver(esquemaRegistrarEntrada),
   });
 
+  const formSaida = useForm<DadosSaidaMaterial>({
+    resolver: zodResolver(esquemaRegistrarSaida),
+  });
+
   const formTransf = useForm<DadosTransferenciaMaterial>({
     resolver: zodResolver(esquemaRegistrarTransferencia),
   });
 
   const mutEntrada = useMutation({ mutationFn: enviarEntradaMaterial });
+  const mutSaida = useMutation({ mutationFn: enviarSaidaMaterial });
   const mutTransf = useMutation({ mutationFn: enviarTransferenciaMaterial });
   const mutConfirmar = useMutation({
     mutationFn: (movId: string) => enviarConfirmacaoTransferencia(obraCodigo, movId),
@@ -55,11 +75,31 @@ export function PaginaMovimentacoes() {
     const r = await mutEntrada.mutateAsync({ ...dados, obraCodigo });
     if (r.tipo === "Registrada") {
       setAviso("Entrada registrada com sucesso.");
-      formEntrada.reset();
+      formEntrada.reset({ obraCodigo });
     } else if (r.tipo === "RegraNegocio") {
       setAviso(r.mensagem);
     } else if (r.tipo === "SemPermissao") {
       setAviso("Sem permissão para movimentar estoque nesta obra.");
+    } else if (r.tipo === "ObraEncerrada") {
+      setAviso(`Obra ${r.situacao}: movimentações bloqueadas.`);
+    }
+  }
+
+  async function submeterSaida(dados: DadosSaidaMaterial) {
+    setAviso(null);
+    const r = await mutSaida.mutateAsync({
+      ...dados,
+      obraCodigo,
+      reservaId: dados.reservaId || undefined,
+    });
+    if (r.tipo === "Registrada") {
+      setAviso("Saída registrada e evento enviado ao Orçamento.");
+      formSaida.reset({ obraCodigo });
+      await clienteQuery.invalidateQueries({ queryKey: ["materiais-reservas", obraCodigo] });
+    } else if (r.tipo === "RegraNegocio") {
+      setAviso(r.mensagem);
+    } else if (r.tipo === "SemPermissao") {
+      setAviso("Sem permissão para registrar saída nesta obra.");
     } else if (r.tipo === "ObraEncerrada") {
       setAviso(`Obra ${r.situacao}: movimentações bloqueadas.`);
     }
@@ -70,7 +110,7 @@ export function PaginaMovimentacoes() {
     const r = await mutTransf.mutateAsync({ ...dados, obraCodigo });
     if (r.tipo === "Registrada") {
       setAviso("Transferência enviada. Aguardando confirmação de recebimento no destino.");
-      formTransf.reset();
+      formTransf.reset({ obraCodigo });
       await clienteQuery.invalidateQueries({ queryKey: ["materiais-pendentes", obraCodigo] });
     } else if (r.tipo === "RegraNegocio") {
       setAviso(r.mensagem);
@@ -92,7 +132,7 @@ export function PaginaMovimentacoes() {
 
   return (
     <section>
-      <h1>Materiais e Estoque — Entradas e Transferências</h1>
+      <h1>Materiais e Estoque — Movimentações</h1>
 
       <label>
         Obra{" "}
@@ -101,6 +141,7 @@ export function PaginaMovimentacoes() {
           onChange={(e) => {
             setObraCodigo(e.target.value);
             formEntrada.setValue("obraCodigo", e.target.value);
+            formSaida.setValue("obraCodigo", e.target.value);
             formTransf.setValue("obraCodigo", e.target.value);
           }}
         >
@@ -151,6 +192,68 @@ export function PaginaMovimentacoes() {
               />
             </label>
             <button type="submit">Registrar entrada</button>
+          </form>
+
+          <h2>Registrar Saída para Atividade (T-MAT-3)</h2>
+          <form onSubmit={formSaida.handleSubmit(submeterSaida)} noValidate>
+            <input type="hidden" {...formSaida.register("obraCodigo")} value={obraCodigo} />
+            <label>
+              Depósito de saída{" "}
+              <select {...formSaida.register("depositoId")}>
+                <option value="">Selecione…</option>
+                {depositos.data?.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.nome}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Material da saída{" "}
+              <select {...formSaida.register("materialId")}>
+                <option value="">Selecione…</option>
+                {catalogo.data?.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.codigoInterno} — {m.descricaoPadronizada} ({m.unidadeEstoque})
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Atividade vinculada{" "}
+              <select {...formSaida.register("atividadeId")}>
+                <option value="">Selecione uma atividade…</option>
+                {atividades.data?.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.nome}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {formSaida.formState.errors.atividadeId && (
+              <p role="alert">{formSaida.formState.errors.atividadeId.message}</p>
+            )}
+            <label>
+              Reserva vinculada (opcional){" "}
+              <select {...formSaida.register("reservaId")}>
+                <option value="">Saída avulsa (sem reserva)</option>
+                {reservas.data?.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.materialDescricao} — {r.depositoNome} (restante:{" "}
+                    {r.quantidadeReservada - r.quantidadeAtendida} {r.unidadeEstoque})
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Quantidade de saída{" "}
+              <input
+                type="number"
+                step="0.001"
+                {...formSaida.register("quantidade", { valueAsNumber: true })}
+              />
+            </label>
+            <button type="submit">Registrar saída</button>
           </form>
 
           <h2>Transferir entre Depósitos</h2>
@@ -208,8 +311,8 @@ export function PaginaMovimentacoes() {
           <ul>
             {pendentes.data?.map((t) => (
               <li key={t.id}>
-                {t.materialDescricao} ({t.quantidade} {t.unidadeEstoque}): {t.depositoOrigemNome} →{" "}
-                {t.depositoDestinoNome}{" "}
+                {t.materialDescricao} ({t.quantidade} {t.unidadeEstoque}): {t.depositoOrigemNome}{" "}
+                → {t.depositoDestinoNome}{" "}
                 <button type="button" onClick={() => void confirmar(t.id)}>
                   Confirmar recebimento
                 </button>
