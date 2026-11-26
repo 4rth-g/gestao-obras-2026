@@ -10,7 +10,7 @@ export const CATEGORIAS_CUSTO = [
 ] as const;
 export type CategoriaCusto = (typeof CATEGORIAS_CUSTO)[number];
 
-export const SITUACOES_ORCAMENTO = ["Em Análise", "Aprovado", "Histórico"] as const;
+export const SITUACOES_ORCAMENTO = ["Vigente", "Substituída"] as const;
 export type SituacaoOrcamento = (typeof SITUACOES_ORCAMENTO)[number];
 
 export const esquemaPrevisao = z

@@ -9,12 +9,24 @@ export function podeGerenciarOrcamento(contexto: ContextoObraPlanejamento): bool
   );
 }
 
-export function podeConsultarOrcamento(contexto: ContextoObraPlanejamento): boolean {
+export function possuiPapelInternoObra(contexto: ContextoObraPlanejamento): boolean {
   if (!contexto.usuario.ativo) return false;
   return (
     podeGerenciarOrcamento(contexto) ||
     contexto.papeis.includes("Responsável técnico") ||
-    contexto.papeis.includes("Integrante da equipe") ||
+    contexto.papeis.includes("Integrante da equipe")
+  );
+}
+
+export function podeConsultarOrcamento(contexto: ContextoObraPlanejamento): boolean {
+  if (!contexto.usuario.ativo) return false;
+  return possuiPapelInternoObra(contexto) || contexto.papeis.includes("Cliente");
+}
+
+export function somenteCliente(contexto: ContextoObraPlanejamento): boolean {
+  return (
+    contexto.usuario.ativo &&
+    !possuiPapelInternoObra(contexto) &&
     contexto.papeis.includes("Cliente")
   );
 }
