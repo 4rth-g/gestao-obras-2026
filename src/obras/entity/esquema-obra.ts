@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PAPEIS_OBRA } from "./papel-obra.ts";
 import { SITUACOES_OBRA, type SituacaoObra } from "./situacao-obra.ts";
 
 // Tabela C.3 da ERS em código (versão reduzida para o exemplo inicial).
@@ -85,3 +86,14 @@ export const esquemaAlterarSituacao = z.object({
   versao: z.number().int(),
 });
 export type DadosAlterarSituacao = z.infer<typeof esquemaAlterarSituacao>;
+
+/** Corpos das operações de vínculos (UC-OBR-06); a versão é a que a tela leu (RF-OBR-20). */
+export const esquemaVincular = z.object({
+  usuarioId: z.string().min(1, "Escolha o usuário"),
+  papel: z.enum(PAPEIS_OBRA, "Escolha o papel"),
+  versao: z.number().int(),
+});
+export const esquemaVersao = z.object({ versao: z.number().int() });
+export const esquemaDesignarGestor = esquemaVersao.extend({
+  usuarioId: z.string().min(1, "Escolha o gestor"),
+});

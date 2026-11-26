@@ -1,12 +1,14 @@
 import { Injectable } from "@nestjs/common";
 import { PrismaService } from "../../servidor/prisma.service.ts";
 import type {
+  AlteracaoVinculos,
   OperacaoHistorico,
   RegistroHistorico,
   RepositorioObras,
 } from "../control/repositorio-obras.ts";
 import { Obra } from "../entity/obra.ts";
 import { papelObraValido, type PapelObra } from "../entity/papel-obra.ts";
+import type { VinculoObra } from "../entity/vinculo-obra.ts";
 import type { DadosObra, PanoramaObra, ResumoObra, TipoObra } from "../entity/esquema-obra.ts";
 import type { UsuarioAutenticado } from "../../compartilhado/usuario.ts";
 import type { SituacaoObra } from "../entity/situacao-obra.ts";
@@ -155,6 +157,42 @@ export class RepositorioObrasPrisma implements RepositorioObras {
       });
       if (count === 0) return false;
       await tx.historicoObra.create({ data: { obraCodigo: obra.codigo, ...operacao } });
+      return true;
+    });
+  }
+
+  async listarVinculos(codigo: string): Promise<VinculoObra[]> {
+    const linhas = await this.prisma.cliente.vinculoObra.findMany({
+      where: { obraCodigo: codigo, revogadoEm: null },
+    });
+    return linhas.flatMap(({ id, usuarioId, papel }) =>
+      papelObraValido(papel) ? [{ id, usuarioId, papel }] : [],
+    );
+  }
+
+  async alterarVinculos(
+    codigo: string,
+    versao: number,
+    alteracao: AlteracaoVinculos,
+    operacao: OperacaoHistorico,
+  ): Promise<boolean> {
+    return this.prisma.cliente.$transaction(async (tx) => {
+      const gestor = "designarGestor" in alteracao ? { gestorId: alteracao.designarGestor } : {};
+      const { count } = await tx.obra.updateMany({
+        where: { codigo, versao }, // RF-OBR-20
+        data: { ...gestor, versao: { increment: 1 } },
+      });
+      if (count === 0) return false;
+      if ("vincular" in alteracao) {
+        await tx.vinculoObra.create({ data: { obraCodigo: codigo, ...alteracao.vincular } });
+      }
+      if ("revogar" in alteracao) {
+        await tx.vinculoObra.update({
+          where: { id: alteracao.revogar },
+          data: { revogadoEm: new Date() }, // revogação preserva o vínculo (só inclusão no histórico)
+        });
+      }
+      await tx.historicoObra.create({ data: { obraCodigo: codigo, ...operacao } });
       return true;
     });
   }

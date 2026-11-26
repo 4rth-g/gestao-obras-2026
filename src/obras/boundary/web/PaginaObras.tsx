@@ -6,11 +6,14 @@ import { Link } from "react-router";
 import { esquemaObra, TIPOS_OBRA, UFS, type DadosObra } from "../../entity/esquema-obra.ts";
 import { buscarObras, enviarObra } from "./cliente-obras.ts";
 import { useNomeUsuario } from "./nome-usuario.ts";
+import { usePerfis } from "./perfis-usuario.ts";
 import "./obras.css";
 
 /** Tela de exemplo do módulo Obras: lista (TanStack Query) + cadastro (React Hook Form + Zod). */
 export function PaginaObras() {
   const nomeUsuario = useNomeUsuario(); // gestor responsável (RF-OBR-13)
+  const perfis = usePerfis();
+  const podeCadastrar = perfis.includes("gestor") || perfis.includes("administrador");
   const consulta = useQuery({ queryKey: ["obras"], queryFn: buscarObras });
   const clienteQuery = useQueryClient();
   const [aviso, setAviso] = useState<string | null>(null);
@@ -56,47 +59,49 @@ export function PaginaObras() {
     <section className="obr-pagina">
       <h1>Obras</h1>
 
-      <form onSubmit={handleSubmit(enviar)} noValidate>
-        <label>
-          Nome <input {...register("nome")} />
-        </label>
-        {errors.nome && <p role="alert">{errors.nome.message}</p>}
+      {podeCadastrar && ( // UC-OBR-01: perfil Gestor ou Administrador
+        <form onSubmit={handleSubmit(enviar)} noValidate>
+          <label>
+            Nome <input {...register("nome")} />
+          </label>
+          {errors.nome && <p role="alert">{errors.nome.message}</p>}
 
-        <label>
-          Tipo{" "}
-          <select {...register("tipo")}>
-            {TIPOS_OBRA.map((tipo) => (
-              <option key={tipo}>{tipo}</option>
-            ))}
-          </select>
-        </label>
+          <label>
+            Tipo{" "}
+            <select {...register("tipo")}>
+              {TIPOS_OBRA.map((tipo) => (
+                <option key={tipo}>{tipo}</option>
+              ))}
+            </select>
+          </label>
 
-        <label>
-          Cidade <input {...register("cidade")} />
-        </label>
-        {errors.cidade && <p role="alert">{errors.cidade.message}</p>}
+          <label>
+            Cidade <input {...register("cidade")} />
+          </label>
+          {errors.cidade && <p role="alert">{errors.cidade.message}</p>}
 
-        <label>
-          UF{" "}
-          <select {...register("uf")}>
-            {UFS.map((uf) => (
-              <option key={uf}>{uf}</option>
-            ))}
-          </select>
-        </label>
+          <label>
+            UF{" "}
+            <select {...register("uf")}>
+              {UFS.map((uf) => (
+                <option key={uf}>{uf}</option>
+              ))}
+            </select>
+          </label>
 
-        <label>
-          Início previsto <input type="date" {...register("inicioPrevisto")} />
-        </label>
-        <label>
-          Término previsto <input type="date" {...register("terminoPrevisto")} />
-        </label>
-        {errors.terminoPrevisto && <p role="alert">{errors.terminoPrevisto.message}</p>}
+          <label>
+            Início previsto <input type="date" {...register("inicioPrevisto")} />
+          </label>
+          <label>
+            Término previsto <input type="date" {...register("terminoPrevisto")} />
+          </label>
+          {errors.terminoPrevisto && <p role="alert">{errors.terminoPrevisto.message}</p>}
 
-        <button type="submit" disabled={isSubmitting}>
-          Cadastrar
-        </button>
-      </form>
+          <button type="submit" disabled={isSubmitting}>
+            Cadastrar
+          </button>
+        </form>
+      )}
       {aviso && <p>{aviso}</p>}
 
       <h2 id="titulo-obras">Obras cadastradas</h2>
@@ -125,7 +130,7 @@ export function PaginaObras() {
                   {obra.cidade}/{obra.uf}
                 </td>
                 <td>{obra.situacao}</td>
-                <td>{nomeUsuario(obra.gestorId)}</td>
+                <td>{obra.gestorNome ?? nomeUsuario(obra.gestorId)}</td>
               </tr>
             ))}
           </tbody>

@@ -3,9 +3,23 @@ import type { UsuarioAutenticado } from "../../compartilhado/usuario.ts";
 import type { ResultadoTransicao } from "../entity/obra.ts";
 import { pode } from "../entity/permissoes-obra.ts";
 import { transicoesPossiveis, type SituacaoObra } from "../entity/situacao-obra.ts";
-import type { PanoramaObra } from "../entity/esquema-obra.ts";
+import type { PanoramaObra, ResumoObra } from "../entity/esquema-obra.ts";
 import { indicadoresVisiveis, type IndicadorObra } from "../entity/indicadores-obra.ts";
-import type { RegistroHistorico, RepositorioObras } from "./repositorio-obras.ts";
+import type { PapelObra } from "../entity/papel-obra.ts";
+import { situacaoEncerrada } from "../entity/situacao-obra.ts";
+import {
+  candidatosAGestor,
+  eVinculoDoGestorResponsavel,
+  recusaDaVinculacao,
+  type VinculoObra,
+} from "../entity/vinculo-obra.ts";
+import type { DiretorioUsuarios, UsuarioDiretorio } from "./diretorio-usuarios.ts";
+import type {
+  AlteracaoVinculos,
+  OperacaoHistorico,
+  RegistroHistorico,
+  RepositorioObras,
+} from "./repositorio-obras.ts";
 
 /** Resultados das operações sobre uma obra existente (ResultadoObra da figura 13 da P2). */
 export type ResultadoObra =
@@ -15,17 +29,44 @@ export type ResultadoObra =
   | { tipo: "Conflito" } // E1, RF-OBR-20: outro usuário alterou a obra antes
   | { tipo: "FalhaAoGravar" };
 
+/** Linha da lista de obras (T-OBR-1), com o nome do gestor responsável (RF-OBR-13). */
+export type ObraListada = ResumoObra & { gestorNome: string | null };
+
 /** Panorama da obra (T-OBR-3) e o que o usuário pode fazer nele. */
 export type ConsultaPanorama = PanoramaObra & {
   transicoes: SituacaoObra[]; // vazio se não pode alterar a situação (UC-OBR-05, passo 1)
   podeConsultarHistorico: boolean;
+  podeManterVinculos: boolean; // botão Vínculos (T-OBR-5)
+  gestorNome: string | null;
   indicadores: IndicadorObra[]; // categorias visíveis ao usuário (RF-OBR-39)
 };
 
 export type ResultadoHistorico =
-  | { tipo: "Historico"; registros: RegistroHistorico[] }
+  | { tipo: "Historico"; registros: RegistroHistorico[]; nomes: Record<string, string> }
   | { tipo: "ObraNaoEncontrada" }
   | { tipo: "SemPermissao" };
+
+/** Vínculos vigentes com o nome e a situação da conta de cada usuário (T-OBR-5). */
+export type ConsultaVinculos = {
+  versao: number;
+  gestorId: string | null;
+  vinculos: (VinculoObra & { nome: string; ativo: boolean })[];
+};
+
+/** Resultados das operações do UC-OBR-06 Manter vínculos da obra. */
+export type ResultadoVinculos =
+  | { tipo: "VinculosAlterados" }
+  | { tipo: "ObraNaoEncontrada" }
+  | { tipo: "SemPermissao" }
+  | { tipo: "ObraEncerrada" } // pré-condição do UC-OBR-06, RF-OBR-26
+  | { tipo: "Conflito" } // RF-OBR-20
+  | { tipo: "FalhaAoGravar" }
+  | { tipo: "UsuarioNaoEncontrado" }
+  | { tipo: "UsuarioInativo" } // RF-OBR-29
+  | { tipo: "VinculoRepetido" } // A3, RF-OBR-30
+  | { tipo: "GestorSemPerfil" } // A4, RF-OBR-31
+  | { tipo: "RevogacaoDoGestorResponsavel" } // A1, RF-OBR-33
+  | { tipo: "GestorInvalido" }; // A2, RF-OBR-34
 
 const dataDeHoje = () => new Date().toISOString().slice(0, 10);
 
@@ -33,8 +74,19 @@ const dataDeHoje = () => new Date().toISOString().slice(0, 10);
 export class ObraAplicacao {
   constructor(
     private readonly obras: RepositorioObras,
+    private readonly diretorio: DiretorioUsuarios,
     private readonly hoje: () => string = dataDeHoje,
   ) {}
+
+  /** UC-OBR-02 Consultar obras: as do usuário (RF-OBR-13) ou todas, para o Administrador (RF-OBR-14). */
+  async listar(usuario: UsuarioAutenticado): Promise<ObraListada[]> {
+    const obras = await this.obras.listar(usuario);
+    const gestores = await this.obterUsuarios(obras.flatMap((obra) => obra.gestorId ?? []));
+    return obras.map((obra) => ({
+      ...obra,
+      gestorNome: (obra.gestorId && gestores.get(obra.gestorId)?.nome) || null,
+    }));
+  }
 
   /** UC-OBR-03 Consultar panorama da obra; quem não pode consultar recebe "não encontrada". */
   async consultarPanorama(
@@ -50,6 +102,10 @@ export class ObraAplicacao {
         ? transicoesPossiveis(panorama.situacao)
         : [],
       podeConsultarHistorico: pode(usuario, "Consultar histórico", papeis),
+      podeManterVinculos: pode(usuario, "Manter vínculos e designar gestor", papeis),
+      gestorNome: panorama.gestorId
+        ? ((await this.obterUsuarios([panorama.gestorId])).get(panorama.gestorId)?.nome ?? null)
+        : null,
       indicadores: indicadoresVisiveis(usuario, papeis),
     };
   }
@@ -62,7 +118,18 @@ export class ObraAplicacao {
     const panorama = await this.consultarPanorama(usuario, codigo);
     if (!panorama) return falha("ObraNaoEncontrada");
     if (!panorama.podeConsultarHistorico) return falha("SemPermissao");
-    return { tipo: "Historico", registros: await this.obras.listarHistorico(codigo) };
+    const registros = await this.obras.listarHistorico(codigo);
+    const ids = registros.flatMap((registro) => [
+      registro.autorId,
+      ...["usuario", "gestorAnterior", "gestorNovo"].flatMap(
+        (chave) => registro.atributos?.[chave] ?? [],
+      ),
+    ]);
+    const usuarios = await this.obterUsuarios(ids);
+    const nomes = Object.fromEntries(
+      [...usuarios].map(([id, encontrado]) => [id, encontrado.nome]),
+    );
+    return { tipo: "Historico", registros, nomes };
   }
 
   /** UC-OBR-05 Alterar situação da obra. */
@@ -95,6 +162,146 @@ export class ObraAplicacao {
       return gravou ? resultado : falha("Conflito");
     } catch {
       return falha("FalhaAoGravar");
+    }
+  }
+
+  /** UC-OBR-06, passo 1: vínculos vigentes, com usuário e papel, e o gestor responsável. */
+  async consultarVinculos(
+    usuario: UsuarioAutenticado,
+    codigo: string,
+  ): Promise<ConsultaVinculos | ResultadoVinculos> {
+    const preparo = await this.prepararVinculos(usuario, codigo);
+    if ("tipo" in preparo) return preparo;
+    const usuarios = await this.obterUsuarios(preparo.vigentes.map((vinculo) => vinculo.usuarioId));
+    return {
+      versao: preparo.versao,
+      gestorId: preparo.gestorId,
+      vinculos: preparo.vigentes.map((vinculo) => ({
+        ...vinculo,
+        nome: usuarios.get(vinculo.usuarioId)?.nome ?? vinculo.usuarioId,
+        ativo: usuarios.get(vinculo.usuarioId)?.ativo ?? false,
+      })),
+    };
+  }
+
+  /** Busca de usuários para vincular; só para quem tem perfil Gestor ou Administrador. */
+  async buscarUsuarios(usuario: UsuarioAutenticado, texto: string): Promise<UsuarioDiretorio[]> {
+    const podeBuscar =
+      usuario.perfis.includes("gestor") || usuario.perfis.includes("administrador");
+    return podeBuscar && texto.trim() ? this.diretorio.buscar(texto.trim()) : [];
+  }
+
+  /** UC-OBR-06, passo 2: vincula um usuário com conta ativa a um papel. */
+  async vincular(
+    usuario: UsuarioAutenticado,
+    codigo: string,
+    usuarioId: string,
+    papel: PapelObra,
+    versao: number,
+  ): Promise<ResultadoVinculos> {
+    const preparo = await this.prepararVinculos(usuario, codigo, versao);
+    if ("tipo" in preparo) return preparo;
+    const alvo = await this.diretorio.obter(usuarioId);
+    if (!alvo) return falha("UsuarioNaoEncontrado");
+    const recusa = recusaDaVinculacao(preparo.vigentes, alvo, papel);
+    if (recusa) return falha(recusa);
+    return this.gravarVinculos(
+      codigo,
+      versao,
+      { vincular: { usuarioId, papel } },
+      {
+        autorId: usuario.id,
+        operacao: "Vinculação",
+        atributos: { usuario: usuarioId, papel },
+      },
+    );
+  }
+
+  /** A1: revoga um vínculo, exceto o de Gestor da obra do gestor responsável (RF-OBR-33). */
+  async revogar(
+    usuario: UsuarioAutenticado,
+    codigo: string,
+    vinculoId: string,
+    versao: number,
+  ): Promise<ResultadoVinculos> {
+    const preparo = await this.prepararVinculos(usuario, codigo, versao);
+    if ("tipo" in preparo) return preparo;
+    const vinculo = preparo.vigentes.find((vigente) => vigente.id === vinculoId);
+    if (!vinculo) return falha("Conflito"); // já revogado por outro usuário
+    if (eVinculoDoGestorResponsavel(vinculo, preparo.gestorId)) {
+      return falha("RevogacaoDoGestorResponsavel");
+    }
+    return this.gravarVinculos(
+      codigo,
+      versao,
+      { revogar: vinculoId },
+      {
+        autorId: usuario.id,
+        operacao: "Revogação de vínculo",
+        atributos: { usuario: vinculo.usuarioId, papel: vinculo.papel },
+      },
+    );
+  }
+
+  /** A2: designa gestor responsável outro usuário com vínculo de Gestor da obra (RF-OBR-34). */
+  async designarGestor(
+    usuario: UsuarioAutenticado,
+    codigo: string,
+    novoGestorId: string,
+    versao: number,
+  ): Promise<ResultadoVinculos> {
+    const preparo = await this.prepararVinculos(usuario, codigo, versao);
+    if ("tipo" in preparo) return preparo;
+    if (!candidatosAGestor(preparo.vigentes, preparo.gestorId).includes(novoGestorId)) {
+      return falha("GestorInvalido");
+    }
+    return this.gravarVinculos(
+      codigo,
+      versao,
+      { designarGestor: novoGestorId },
+      {
+        autorId: usuario.id,
+        operacao: "Designação do gestor responsável",
+        atributos: { gestorAnterior: preparo.gestorId, gestorNovo: novoGestorId },
+      },
+    );
+  }
+
+  /** Pré-condição do UC-OBR-06: obra existente, permissão e, ao alterar, obra não encerrada. */
+  private async prepararVinculos(usuario: UsuarioAutenticado, codigo: string, versao?: number) {
+    const panorama = await this.obras.obterPanorama(codigo);
+    if (!panorama) return falha("ObraNaoEncontrada");
+    const papeis = await this.obras.papeisDoUsuario(codigo, usuario.id);
+    if (!pode(usuario, "Manter vínculos e designar gestor", papeis)) return falha("SemPermissao");
+    if (versao !== undefined && situacaoEncerrada(panorama.situacao)) return falha("ObraEncerrada");
+    if (versao !== undefined && versao !== panorama.versao) return falha("Conflito");
+    const vigentes = await this.obras.listarVinculos(codigo);
+    return { versao: panorama.versao, gestorId: panorama.gestorId, vigentes };
+  }
+
+  private async gravarVinculos(
+    codigo: string,
+    versao: number,
+    alteracao: AlteracaoVinculos,
+    operacao: OperacaoHistorico,
+  ): Promise<ResultadoVinculos> {
+    try {
+      const gravou = await this.obras.alterarVinculos(codigo, versao, alteracao, operacao);
+      return gravou ? { tipo: "VinculosAlterados" } : falha("Conflito");
+    } catch {
+      return falha("FalhaAoGravar");
+    }
+  }
+
+  /** Usuários do diretório por id; se o diretório falhar, a tela mostra os ids. */
+  private async obterUsuarios(ids: string[]): Promise<Map<string, UsuarioDiretorio>> {
+    try {
+      const usuarios = await Promise.all([...new Set(ids)].map((id) => this.diretorio.obter(id)));
+      return new Map(
+        usuarios.flatMap((encontrado) => (encontrado ? [[encontrado.id, encontrado]] : [])),
+      );
+    } catch {
+      return new Map();
     }
   }
 }

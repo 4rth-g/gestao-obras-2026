@@ -11,6 +11,8 @@ import {
   Param,
   Patch,
   Post,
+  Put,
+  Query,
   UnprocessableEntityException,
 } from "@nestjs/common";
 import { ApiBearerAuth, ApiBody, ApiTags } from "@nestjs/swagger";
@@ -19,9 +21,16 @@ import { camposInvalidos } from "../../../compartilhado/resultado.ts";
 import type { UsuarioAutenticado } from "../../../compartilhado/usuario.ts";
 import { Perfis, UsuarioAtual } from "../../../servidor/autenticacao/decoradores.ts";
 import { cadastrarObra } from "../../control/cadastrar-obra.ts";
-import { ObraAplicacao } from "../../control/obra-aplicacao.ts";
+import { DIRETORIO_USUARIOS, type DiretorioUsuarios } from "../../control/diretorio-usuarios.ts";
+import { ObraAplicacao, type ResultadoVinculos } from "../../control/obra-aplicacao.ts";
 import { REPOSITORIO_OBRAS, type RepositorioObras } from "../../control/repositorio-obras.ts";
-import { esquemaAlterarSituacao, esquemaObra } from "../../entity/esquema-obra.ts";
+import {
+  esquemaAlterarSituacao,
+  esquemaDesignarGestor,
+  esquemaObra,
+  esquemaVersao,
+  esquemaVincular,
+} from "../../entity/esquema-obra.ts";
 
 /** Fronteira HTTP do módulo Obras: traduz requisições em chamadas ao control. */
 @ApiTags("obras")
@@ -30,13 +39,16 @@ import { esquemaAlterarSituacao, esquemaObra } from "../../entity/esquema-obra.t
 export class ObrasController {
   private readonly aplicacao: ObraAplicacao;
 
-  constructor(@Inject(REPOSITORIO_OBRAS) private readonly obras: RepositorioObras) {
-    this.aplicacao = new ObraAplicacao(obras);
+  constructor(
+    @Inject(REPOSITORIO_OBRAS) private readonly obras: RepositorioObras,
+    @Inject(DIRETORIO_USUARIOS) diretorio: DiretorioUsuarios,
+  ) {
+    this.aplicacao = new ObraAplicacao(obras, diretorio);
   }
 
   @Get()
   listar(@UsuarioAtual() usuario: UsuarioAutenticado) {
-    return this.obras.listar(usuario);
+    return this.aplicacao.listar(usuario);
   }
 
   @Post()
@@ -75,7 +87,7 @@ export class ObrasController {
     const resultado = await this.aplicacao.consultarHistorico(usuario, codigo);
     switch (resultado.tipo) {
       case "Historico":
-        return resultado.registros;
+        return { registros: resultado.registros, nomes: resultado.nomes };
       case "ObraNaoEncontrada":
         throw new NotFoundException(resultado);
       case "SemPermissao":
@@ -116,5 +128,85 @@ export class ObrasController {
       case "FalhaAoGravar":
         throw new InternalServerErrorException(resultado);
     }
+  }
+
+  // UC-OBR-06 Manter vínculos da obra (T-OBR-5)
+
+  @Get(":codigo/vinculos")
+  async consultarVinculos(
+    @Param("codigo") codigo: string,
+    @UsuarioAtual() usuario: UsuarioAutenticado,
+  ) {
+    const resultado = await this.aplicacao.consultarVinculos(usuario, codigo);
+    return "tipo" in resultado ? responderVinculos(resultado) : resultado;
+  }
+
+  @Get(":codigo/vinculos/usuarios")
+  buscarUsuarios(@Query("texto") texto: string, @UsuarioAtual() usuario: UsuarioAutenticado) {
+    return this.aplicacao.buscarUsuarios(usuario, texto ?? "");
+  }
+
+  @Post(":codigo/vinculos")
+  @ApiBody({ schema: z.toJSONSchema(esquemaVincular, { io: "input" }) as object })
+  async vincular(
+    @Param("codigo") codigo: string,
+    @Body() corpo: unknown,
+    @UsuarioAtual() usuario: UsuarioAutenticado,
+  ) {
+    const entrada = esquemaVincular.safeParse(corpo);
+    if (!entrada.success) throw new BadRequestException(camposInvalidos(entrada.error));
+    const { usuarioId, papel, versao } = entrada.data;
+    return responderVinculos(
+      await this.aplicacao.vincular(usuario, codigo, usuarioId, papel, versao),
+    );
+  }
+
+  @Post(":codigo/vinculos/:vinculoId/revogacao")
+  @ApiBody({ schema: z.toJSONSchema(esquemaVersao, { io: "input" }) as object })
+  async revogar(
+    @Param("codigo") codigo: string,
+    @Param("vinculoId") vinculoId: string,
+    @Body() corpo: unknown,
+    @UsuarioAtual() usuario: UsuarioAutenticado,
+  ) {
+    const entrada = esquemaVersao.safeParse(corpo);
+    if (!entrada.success) throw new BadRequestException(camposInvalidos(entrada.error));
+    return responderVinculos(
+      await this.aplicacao.revogar(usuario, codigo, vinculoId, entrada.data.versao),
+    );
+  }
+
+  @Put(":codigo/gestor")
+  @ApiBody({ schema: z.toJSONSchema(esquemaDesignarGestor, { io: "input" }) as object })
+  async designarGestor(
+    @Param("codigo") codigo: string,
+    @Body() corpo: unknown,
+    @UsuarioAtual() usuario: UsuarioAutenticado,
+  ) {
+    const entrada = esquemaDesignarGestor.safeParse(corpo);
+    if (!entrada.success) throw new BadRequestException(camposInvalidos(entrada.error));
+    const { usuarioId, versao } = entrada.data;
+    return responderVinculos(
+      await this.aplicacao.designarGestor(usuario, codigo, usuarioId, versao),
+    );
+  }
+}
+
+/** Resultado do UC-OBR-06 → resposta HTTP. */
+function responderVinculos(resultado: ResultadoVinculos) {
+  switch (resultado.tipo) {
+    case "VinculosAlterados":
+      return resultado; // 200/201
+    case "ObraNaoEncontrada":
+    case "UsuarioNaoEncontrado":
+      throw new NotFoundException(resultado);
+    case "SemPermissao":
+      throw new ForbiddenException(resultado);
+    case "Conflito":
+      throw new ConflictException(resultado);
+    case "FalhaAoGravar":
+      throw new InternalServerErrorException(resultado);
+    default: // regras do caso de uso: A1 a A4, conta inativa, obra encerrada
+      throw new UnprocessableEntityException(resultado);
   }
 }

@@ -1,5 +1,9 @@
 import { describe, expect, it } from "@jest/globals";
-import { repositorioObrasEmMemoria } from "../../control/repositorio-obras-em-memoria.ts";
+import { DIRETORIO_USUARIOS } from "../../control/diretorio-usuarios.ts";
+import {
+  diretorioEmMemoria,
+  repositorioObrasEmMemoria,
+} from "../../control/repositorio-obras-em-memoria.ts";
 import { ConflictException } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import type { UsuarioAutenticado } from "../../../compartilhado/usuario.ts";
@@ -27,7 +31,10 @@ describe("ObrasController", () => {
     // O módulo de teste troca o repositório Prisma por um em memória: sem banco.
     const modulo = await Test.createTestingModule({
       controllers: [ObrasController],
-      providers: [{ provide: REPOSITORIO_OBRAS, useValue: repositorioObrasEmMemoria() }],
+      providers: [
+        { provide: REPOSITORIO_OBRAS, useValue: repositorioObrasEmMemoria() },
+        { provide: DIRETORIO_USUARIOS, useValue: diretorioEmMemoria() },
+      ],
     }).compile();
     const controller = modulo.get(ObrasController);
 
@@ -44,7 +51,10 @@ describe("ObrasController", () => {
   it("recusa com 409 a alteração de situação com versão antiga (RF-OBR-20, E1)", async () => {
     const modulo = await Test.createTestingModule({
       controllers: [ObrasController],
-      providers: [{ provide: REPOSITORIO_OBRAS, useValue: repositorioObrasEmMemoria() }],
+      providers: [
+        { provide: REPOSITORIO_OBRAS, useValue: repositorioObrasEmMemoria() },
+        { provide: DIRETORIO_USUARIOS, useValue: diretorioEmMemoria() },
+      ],
     }).compile();
     const controller = modulo.get(ObrasController);
     await controller.cadastrar(corpo, usuarioTeste);
