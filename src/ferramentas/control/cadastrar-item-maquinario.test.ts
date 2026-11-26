@@ -1,12 +1,25 @@
 import type { ConsultaLocacao } from "./consulta-locacao.ts";
-import test from "node:test";
-import assert from "node:assert/strict";
+import { test, expect } from "@jest/globals";
 
 import { cadastrarItemMaquinario } from "./cadastrar-item-maquinario.ts";
 
 import { IdentificacaoDuplicadaError } from "./repositorio-itens-maquinario.ts";
 
 import type { RepositorioItensMaquinario } from "./repositorio-itens-maquinario";
+
+const assert = {
+  equal(atual: unknown, esperado: unknown) {
+    expect(atual).toBe(esperado);
+  },
+
+  deepEqual(atual: unknown, esperado: unknown) {
+    expect(atual).toEqual(esperado);
+  },
+
+  ok(valor: unknown) {
+    expect(valor).toBeTruthy();
+  },
+};
 
 const dadosValidos = {
   descricao: "Betoneira",

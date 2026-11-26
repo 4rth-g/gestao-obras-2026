@@ -1,7 +1,20 @@
-import test from "node:test";
-import assert from "node:assert/strict";
+import { test, expect } from "@jest/globals";
 
 import { esquemaCadastroItemMaquinario, esquemaItemMaquinario } from "./esquema-item-maquinario.ts";
+
+const assert = {
+  equal(atual: unknown, esperado: unknown) {
+    expect(atual).toBe(esperado);
+  },
+
+  deepEqual(atual: unknown, esperado: unknown) {
+    expect(atual).toEqual(esperado);
+  },
+
+  ok(valor: unknown) {
+    expect(valor).toBeTruthy();
+  },
+};
 
 const dadosValidos = {
   descricao: "Betoneira",
