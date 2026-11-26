@@ -28,6 +28,9 @@ model Obra {
   orcamento                   Orcamento?
   historico                   HistoricoObra[]
   tecnico                     ProfissionalTecnico?         @relation(fields: [tecnicoId], references: [id], onDelete: Restrict)
+  depositos                   Deposito[]
+  movimentacoesMaterial       Movimentacao[]
+  reservasMaterial            Reserva[]
   @@map("obra")
 }
 

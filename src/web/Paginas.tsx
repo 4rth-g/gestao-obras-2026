@@ -28,3 +28,7 @@ export const PaginaHistorico = lazy(async () => ({
 export const PaginaOrcamento = lazy(async () => ({
   default: (await import("../orcamento/boundary/web/PaginaOrcamento.tsx")).PaginaOrcamento,
 }));
+
+export const PaginaMovimentacoes = lazy(async () => ({
+  default: (await import("../materiais/boundary/web/PaginaMovimentacoes.tsx")).PaginaMovimentacoes,
+}));
