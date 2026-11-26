@@ -4,6 +4,11 @@ model Obra {
   eventosControlePlanejamento EventoControlePlanejamento[]
   linhasBase                  LinhaBase[]
   dependencias                Dependencia[]
+  tecnicoId                   String?                      @map("tecnico_id") @db.Uuid
+  gestorId                    String?                      @map("gestor_id") @db.Uuid
+  inicioReal                  DateTime?                    @map("inicio_real") @db.Date
+  terminoReal                 DateTime?                    @map("termino_real") @db.Date
+  versao                      Int                          @default(0) @db.Integer
   marcos                      Marco[]
   codigo                      String                       @id @db.VarChar(20)
   nome                        String                       @db.VarChar(120)
@@ -20,6 +25,7 @@ model Obra {
   sequenciaEtapa              SequenciaEtapa?
   historicoPlano              HistoricoPlano[]
   criadaEm                    DateTime                     @default(now()) @map("criada_em") @db.Timestamptz
+  historico                   HistoricoObra[]
 
   @@map("obra")
 }
@@ -35,4 +41,24 @@ model VinculoObra {
 
   @@index([obraCodigo, usuarioId])
   @@map("vinculo_obra")
+}
+
+model SequenciaObra {
+  ano    Int @id
+  ultimo Int
+
+  @@map("sequencia_obra")
+}
+
+model HistoricoObra {
+  id         String   @id @default(uuid()) @db.Uuid
+  obraCodigo String   @map("obra_codigo") @db.VarChar(20)
+  autorId    String   @map("autor_id") @db.Uuid
+  instante   DateTime @default(now()) @db.Timestamptz
+  operacao   String   @db.VarChar(40)
+  atributos  Json?
+  obra       Obra     @relation(fields: [obraCodigo], references: [codigo], onDelete: Restrict)
+
+  @@index([obraCodigo, instante])
+  @@map("historico_obra")
 }

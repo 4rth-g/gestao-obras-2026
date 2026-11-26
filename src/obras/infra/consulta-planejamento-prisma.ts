@@ -3,12 +3,12 @@ import type { UsuarioAutenticado } from "../../compartilhado/usuario.ts";
 import { PrismaService } from "../../servidor/prisma.service.ts";
 import {
   SITUACOES_OBRA,
-  PAPEIS_OBRA,
   type ConsultaObrasPlanejamento,
   type ContextoObraPlanejamento,
-  type SituacaoObra,
   type PapelObra,
+  type SituacaoObra,
 } from "../control/contexto-planejamento.ts";
+import { papelObraValido } from "../entity/papel-obra.ts";
 
 /** Fonte oficial de Obras; compartilha a transação aberta pelo cadastro de Etapa. */
 @Injectable()
@@ -48,7 +48,7 @@ export class ConsultaPlanejamentoPrisma implements ConsultaObrasPlanejamento {
     if (!usuario.id) return undefined;
     if (!(SITUACOES_OBRA as readonly string[]).includes(obra.situacao))
       throw new Error("Situação de Obra desconhecida.");
-    if (obra.vinculos.some((v) => !(PAPEIS_OBRA as readonly string[]).includes(v.papel)))
+    if (obra.vinculos.some((v) => !papelObraValido(v.papel)))
       throw new Error("Papel de Obra desconhecido.");
     const administrador = usuario.perfis.includes("administrador");
     if (!administrador && obra.vinculos.length === 0) return undefined;
@@ -78,10 +78,9 @@ export class ConsultaPlanejamentoPrisma implements ConsultaObrasPlanejamento {
     });
     const usuarios = new Map<string, PapelObra[]>();
     for (const vinculo of vinculos) {
-      if (!(PAPEIS_OBRA as readonly string[]).includes(vinculo.papel))
-        throw new Error("Papel de Obra desconhecido.");
+      if (!papelObraValido(vinculo.papel)) throw new Error("Papel de Obra desconhecido.");
       const papeis = usuarios.get(vinculo.usuarioId) ?? [];
-      papeis.push(vinculo.papel as PapelObra);
+      papeis.push(vinculo.papel);
       usuarios.set(vinculo.usuarioId, papeis);
     }
     return [...usuarios].map(([id, papeis]) => ({ id, papeis }));
