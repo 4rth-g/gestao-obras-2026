@@ -11,6 +11,9 @@ const esquemaAmbiente = z.object({
   S3_SECRET_KEY: z.string().min(1),
   OIDC_EMISSOR: z.url(),
   OIDC_AUDIENCIA: z.string().min(1),
+  // Conta de serviço só de leitura (infra/keycloak): consulta de usuários para os vínculos de Obras.
+  KEYCLOAK_CLIENTE_SERVIDOR: z.string().min(1).default("gestao-obras-servidor"),
+  KEYCLOAK_SEGREDO_SERVIDOR: z.string().min(1).default("segredo-servidor-dev"),
 });
 
 export type Ambiente = z.infer<typeof esquemaAmbiente>;
