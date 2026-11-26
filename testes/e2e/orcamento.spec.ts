@@ -109,7 +109,7 @@ test("UC-ORC-02: consulta livro-razão T-ORC-3, registra estorno parcial e valid
 }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Entrar" }).click();
-  await page.locator("#username").fill("admin.dev");
+  await page.locator("#username").fill("padrao.dev");
   await page.locator("#password").fill("senha-dev");
   await page.locator("#kc-login").click();
   await expect(page.getByRole("button", { name: "Sair" })).toBeVisible();
