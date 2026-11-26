@@ -7,6 +7,7 @@ import type {
   PapelObra,
   SituacaoObra,
 } from "../../obras/api.ts";
+import type { Atividade, ConsultaPlanejamento, Etapa } from "../../planejamento/api.ts";
 import {
   formatarCodigoBase,
   formatarCodigoVersao,
@@ -66,6 +67,66 @@ function criarContexto(
   };
 }
 
+function criarConsultaPlanejamento(
+  etapas: readonly Etapa[] = [
+    {
+      id: "et-1",
+      codigo: "PEX-ETA-0001",
+      nome: "Fundações",
+      ordem: 1,
+      peso: 50,
+      inicioPlanejado: "2026-02-01",
+      terminoPlanejado: "2026-04-30",
+    },
+    {
+      id: "et-2",
+      codigo: "PEX-ETA-0002",
+      nome: "Estrutura",
+      ordem: 2,
+      peso: 50,
+      inicioPlanejado: "2026-05-01",
+      terminoPlanejado: "2026-08-30",
+    },
+  ],
+  atividades: readonly Atividade[] = [
+    {
+      id: "at-1",
+      codigo: "PEX-ATI-0001",
+      etapaId: "et-1",
+      nome: "Escavação de sapatas",
+      inicioPlanejado: "2026-02-01",
+      terminoPlanejado: "2026-02-20",
+      peso: 100,
+      prioridade: "Alta",
+      responsavelId: "user-1",
+      progresso: 0,
+      cancelada: false,
+    },
+  ],
+): ConsultaPlanejamento {
+  return {
+    consultarPlano(_usuario, obra) {
+      return Promise.resolve({
+        tipo: "PlanoDisponibilizado" as const,
+        plano: {
+          codigoObra: obra,
+          etapas,
+          atividades,
+          dependencias: [],
+          marcos: [],
+        },
+      });
+    },
+    consultarIndicadores() {
+      return Promise.resolve({
+        tipo: "IndicadoresDisponibilizados" as const,
+        progressoGeral: 0,
+        atividadesAtrasadas: 0,
+      });
+    },
+  };
+}
+
 function criarRepositorioMemoria(): RepositorioOrcamento {
   const banco = new Map<string, Orcamento>();
   let seqOrcamento = 0;
@@ -87,7 +148,7 @@ function criarRepositorioMemoria(): RepositorioOrcamento {
         id: `ver-${++seqId}`,
         numero: 1,
         codigoVersao: formatarCodigoVersao(codigoBase, 1),
-        situacao: "Aprovado",
+        situacao: "Vigente",
         vigente: true,
         justificativa: comando.justificativa,
         autorId: comando.autorId,
@@ -118,7 +179,7 @@ function criarRepositorioMemoria(): RepositorioOrcamento {
         id: `ver-${++seqId}`,
         numero,
         codigoVersao: formatarCodigoVersao(atual.codigoBase, numero),
-        situacao: "Aprovado",
+        situacao: "Vigente",
         vigente: true,
         justificativa: comando.justificativa,
         autorId: comando.autorId,
@@ -128,7 +189,7 @@ function criarRepositorioMemoria(): RepositorioOrcamento {
       };
       const anteriores: VersaoOrcamento[] = atual.versoes.map((v) => ({
         ...v,
-        situacao: "Histórico",
+        situacao: "Substituída",
         vigente: false,
       }));
       const atualizado: Orcamento = {
@@ -142,10 +203,11 @@ function criarRepositorioMemoria(): RepositorioOrcamento {
 }
 
 describe("UC-ORC-01 Gerenciar orçamento e revisões", () => {
-  it("cadastra v1 e registra revisão v2 preservando v1 como Histórico", async () => {
+  it("cadastra v1 e registra revisão v2 marcando v1 como Substituída e consolidando EAP", async () => {
     const deps = {
       obras: criarConsultaObras({ "OBR-2026-001": criarContexto("OBR-2026-001") }),
       orcamentos: criarRepositorioMemoria(),
+      planejamento: criarConsultaPlanejamento(),
     };
     const usuario = criarUsuario();
 
@@ -167,16 +229,48 @@ describe("UC-ORC-01 Gerenciar orçamento e revisões", () => {
     if (revisao.tipo !== "Revisado") return;
     expect(revisao.versao.numero).toBe(2);
     expect(revisao.versao.codigoVersao).toBe("ORC-2026-001-v2");
-    expect(revisao.orcamento.versoes[0]?.situacao).toBe("Histórico");
+    expect(revisao.orcamento.versoes[0]?.situacao).toBe("Substituída");
     expect(revisao.orcamento.versoes[0]?.vigente).toBe(false);
-    expect(revisao.orcamento.versoes[1]?.situacao).toBe("Aprovado");
+    expect(revisao.orcamento.versoes[1]?.situacao).toBe("Vigente");
     expect(revisao.orcamento.versoes[1]?.vigente).toBe(true);
+
+    const consulta = await consultarOrcamentoObra(deps, usuario, "OBR-2026-001");
+    expect(consulta.tipo).toBe("Consultado");
+    if (consulta.tipo !== "Consultado") return;
+    expect(consulta.totaisVigente?.porAtividade["at-1"]).toBe(50000);
+    expect(consulta.totaisVigente?.porEtapa["et-1"]).toBe(170000);
+    expect(consulta.totaisVigente?.totalObra).toBe(170000);
+  });
+
+  it("rejeita associação incompatível entre Atividade da Etapa A e Etapa B (RF-ORC-02)", async () => {
+    const deps = {
+      obras: criarConsultaObras({ "OBR-2026-001": criarContexto("OBR-2026-001") }),
+      orcamentos: criarRepositorioMemoria(),
+      planejamento: criarConsultaPlanejamento(),
+    };
+
+    const resultado = await cadastrarOrcamento(deps, criarUsuario(), {
+      obraCodigo: "OBR-2026-001",
+      previsoes: [
+        {
+          categoria: "Mão de Obra",
+          etapaId: "et-2",
+          atividadeId: "at-1",
+          valorCentavos: 50000,
+        },
+      ],
+    });
+
+    expect(resultado.tipo).toBe("CamposInvalidos");
+    if (resultado.tipo !== "CamposInvalidos") return;
+    expect(resultado.erros["previsoes.0.atividadeId"]).toContain("não pertence à etapa");
   });
 
   it("rejeita revisão sem justificativa (fluxo A1)", async () => {
     const deps = {
       obras: criarConsultaObras({ "OBR-2026-001": criarContexto("OBR-2026-001") }),
       orcamentos: criarRepositorioMemoria(),
+      planejamento: criarConsultaPlanejamento(),
     };
 
     const resultado = await revisarOrcamento(deps, criarUsuario(), "OBR-2026-001", {
@@ -189,7 +283,9 @@ describe("UC-ORC-01 Gerenciar orçamento e revisões", () => {
     expect(resultado.erros["justificativa"]).toBeDefined();
   });
 
-  it("permite Responsável financeiro cadastrar e impede Integrante/Cliente", async () => {
+  it("entrega somente panorama financeiro resumido para Cliente sem expor histórico ou linhas", async () => {
+    const repositorio = criarRepositorioMemoria();
+    const planejamento = criarConsultaPlanejamento();
     const depsFinanceiro = {
       obras: criarConsultaObras({
         "OBR-2026-001": criarContexto("OBR-2026-001", {
@@ -197,14 +293,23 @@ describe("UC-ORC-01 Gerenciar orçamento e revisões", () => {
           papeis: ["Responsável financeiro"],
         }),
       }),
-      orcamentos: criarRepositorioMemoria(),
+      orcamentos: repositorio,
+      planejamento,
     };
 
-    const ok = await cadastrarOrcamento(depsFinanceiro, criarUsuario("fin-1", ["padrao"]), {
+    await cadastrarOrcamento(depsFinanceiro, criarUsuario("fin-1", ["padrao"]), {
       obraCodigo: "OBR-2026-001",
-      previsoes: [{ categoria: "Serviços", valorCentavos: 40000 }],
+      justificativa: "Memória interna confidencial v1",
+      previsoes: [{ categoria: "Serviços", etapaId: "et-1", valorCentavos: 40000 }],
     });
-    expect(ok.tipo).toBe("Cadastrado");
+
+    await revisarOrcamento(depsFinanceiro, criarUsuario("fin-1", ["padrao"]), "OBR-2026-001", {
+      justificativa: "Ajuste interno confidencial v2",
+      previsoes: [
+        { categoria: "Serviços", etapaId: "et-1", valorCentavos: 60000 },
+        { categoria: "Materiais", valorCentavos: 25000 },
+      ],
+    });
 
     const depsCliente = {
       obras: criarConsultaObras({
@@ -213,7 +318,8 @@ describe("UC-ORC-01 Gerenciar orçamento e revisões", () => {
           papeis: ["Cliente"],
         }),
       }),
-      orcamentos: depsFinanceiro.orcamentos,
+      orcamentos: repositorio,
+      planejamento,
     };
 
     const negado = await revisarOrcamento(
@@ -232,10 +338,29 @@ describe("UC-ORC-01 Gerenciar orçamento e revisões", () => {
       criarUsuario("cli-1", ["padrao"]),
       "OBR-2026-001",
     );
-    expect(consulta.tipo).toBe("Consultado");
-    if (consulta.tipo !== "Consultado") return;
-    expect(consulta.podeGerenciar).toBe(false);
-    expect(consulta.totaisVigente?.totalObra).toBe(40000);
+
+    expect(consulta.tipo).toBe("ConsultadoResumoCliente");
+    if (consulta.tipo !== "ConsultadoResumoCliente") return;
+
+    expect(consulta.resumo).toEqual({
+      codigoBase: "ORC-2026-001",
+      codigoVersao: "ORC-2026-001-v2",
+      situacao: "Vigente",
+      totalObra: 85000,
+      porCategoria: {
+        "Mão de Obra": 0,
+        Materiais: 25000,
+        Equipamentos: 0,
+        Serviços: 60000,
+        Outros: 0,
+      },
+    });
+
+    const serializado = JSON.stringify(consulta);
+    expect(serializado).not.toContain("fin-1");
+    expect(serializado).not.toContain("confidencial");
+    expect(serializado).not.toContain("versoes");
+    expect(serializado).not.toContain("previsoes");
   });
 
   it("bloqueia cadastro e revisão em obra Concluída ou Cancelada", async () => {
@@ -244,6 +369,7 @@ describe("UC-ORC-01 Gerenciar orçamento e revisões", () => {
         "OBR-2026-002": criarContexto("OBR-2026-002", { situacao: "Concluída" }),
       }),
       orcamentos: criarRepositorioMemoria(),
+      planejamento: criarConsultaPlanejamento(),
     };
 
     const resultado = await cadastrarOrcamento(deps, criarUsuario(), {

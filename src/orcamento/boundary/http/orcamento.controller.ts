@@ -14,7 +14,10 @@ import {
 import { ApiBearerAuth, ApiBody, ApiTags } from "@nestjs/swagger";
 import { z } from "zod";
 import type { UsuarioAutenticado } from "../../../compartilhado/usuario.ts";
-import { CONSULTA_PLANEJAMENTO, type ConsultaPlanejamento } from "../../../planejamento/api.ts";
+import {
+  CONSULTA_PLANEJAMENTO,
+  type ConsultaPlanejamento,
+} from "../../control/fonte-planejamento.ts";
 import { UsuarioAtual } from "../../../servidor/autenticacao/decoradores.ts";
 import { PrismaService } from "../../../servidor/prisma.service.ts";
 import {

@@ -9,7 +9,7 @@ try {
   /* Ambiente pode fornecer as variáveis diretamente. */
 }
 
-test("UC-ORC-01: cadastra orçamento v1, registra revisão v2 e consulta após recarregar", async ({
+test("UC-ORC-01: cadastra orçamento v1 com EAP, registra revisão v2 e consulta após recarregar", async ({
   page,
 }) => {
   await page.goto("/");
@@ -29,6 +29,9 @@ test("UC-ORC-01: cadastra orçamento v1, registra revisão v2 e consulta após r
   const codigoObra = `ORC-${Date.now()}`;
   const nomeObra = `Obra Orçamento E2E ${codigoObra}`;
   const rotuloOpcao = `${codigoObra} — ${nomeObra} (Aracaju/SE)`;
+  const etapaId = randomUUID();
+  const atividadeId = randomUUID();
+
   const banco = new Client({
     connectionString:
       process.env.DATABASE_URL ?? "postgres://obras:obras@localhost:5432/gestao_obras",
@@ -45,6 +48,14 @@ test("UC-ORC-01: cadastra orçamento v1, registra revisão v2 e consulta após r
       "INSERT INTO vinculo_obra(id,obra_codigo,usuario_id,papel) VALUES ($1,$2,$3,'Gestor da obra')",
       [randomUUID(), codigoObra, usuarioId],
     );
+    await banco.query(
+      "INSERT INTO etapa(id,obra_codigo,codigo,nome,nome_normalizado,ordem,peso,inicio_planejado,termino_planejado) VALUES ($1,$2,'PEX-ETA-0001','Fundações','fundacoes',1,100,'2027-01-10','2027-03-30')",
+      [etapaId, codigoObra],
+    );
+    await banco.query(
+      "INSERT INTO atividade(id,obra_codigo,etapa_id,codigo,nome,inicio_planejado,termino_planejado,peso,prioridade,responsavel_id) VALUES ($1,$2,$3,'PEX-ATI-0001','Concretagem de sapatas','2027-01-15','2027-02-20',100,'Alta',$4)",
+      [atividadeId, codigoObra, etapaId, usuarioId],
+    );
     await banco.query("COMMIT");
   } catch (erro) {
     await banco.query("ROLLBACK");
@@ -60,6 +71,8 @@ test("UC-ORC-01: cadastra orçamento v1, registra revisão v2 e consulta após r
   await page.getByRole("combobox", { name: "Obra", exact: true }).selectOption(codigoObra);
   await page.getByRole("button", { name: "Cadastrar orçamento inicial (v1)" }).click();
 
+  await page.getByLabel("Etapa (opcional)").first().selectOption(etapaId);
+  await page.getByLabel("Atividade (opcional)").first().selectOption(atividadeId);
   await page.getByLabel("Valor previsto (R$)").first().fill("1500,00");
   await page.getByRole("button", { name: "Salvar orçamento v1" }).click();
   await expect(page.getByRole("status").filter({ hasText: "-v1 cadastrado." })).toBeVisible();
@@ -81,6 +94,9 @@ test("UC-ORC-01: cadastra orçamento v1, registra revisão v2 e consulta após r
   await page.getByRole("combobox", { name: "Obra", exact: true }).selectOption(codigoObra);
   await expect(page.getByRole("heading", { name: /Versão vigente \(.*-v2\)/ })).toBeVisible();
   await expect(page.getByRole("heading", { name: /Histórico de versões/ })).toBeVisible();
+  await expect(
+    page.getByText("PEX-ETA-0001 › PEX-ATI-0001 — Concretagem de sapatas"),
+  ).toBeVisible();
 
   expect(
     (await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze()).violations,
