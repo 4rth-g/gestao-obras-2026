@@ -1,0 +1,83 @@
+// Módulo Compras e Fornecedores — mapeamento objeto-relacional (Anexo A da P2).
+
+model Fornecedor {
+  id         String   @id @default(uuid()) @db.Uuid
+  nome       String   @db.VarChar(150)
+  tipoPessoa String   @map("tipo_pessoa") @db.VarChar(20)
+  documento  String   @unique @db.VarChar(14)
+  telefone   String?  @db.VarChar(30)
+  email      String?  @db.VarChar(254)
+  ativo      Boolean  @default(true)
+  criadoEm   DateTime @default(now()) @map("criado_em") @db.Timestamptz
+
+  pedidos Pedido[]
+
+  @@map("fornecedor")
+}
+
+model Pedido {
+  id           String   @id @default(uuid()) @db.Uuid
+  codigo       String   @unique @db.VarChar(20)
+  obraCodigo   String   @map("obra_codigo") @db.VarChar(20)
+  fornecedorId String   @map("fornecedor_id") @db.Uuid
+  depositoId   String?  @map("deposito_id") @db.Uuid
+  categoria    String   @db.VarChar(30)
+  situacao     String   @default("PENDENTE") @db.VarChar(30)
+  dataEmissao  DateTime @map("data_emissao") @db.Date
+  prazoEntrega DateTime @map("prazo_entrega") @db.Date
+  versao       Int      @default(1)
+  criadoEm     DateTime @default(now()) @map("criado_em") @db.Timestamptz
+
+  fornecedor   Fornecedor    @relation(fields: [fornecedorId], references: [id], onDelete: Restrict)
+  itens        ItemPedido[]
+  recebimentos Recebimento[]
+
+  @@index([obraCodigo, situacao])
+  @@index([fornecedorId])
+  @@map("pedido")
+}
+
+model ItemPedido {
+  id                    String  @id @default(uuid()) @db.Uuid
+  pedidoId              String  @map("pedido_id") @db.Uuid
+  materialId            String? @map("material_id") @db.Uuid
+  descricaoServico      String? @map("descricao_servico") @db.VarChar(200)
+  quantidade            Decimal @db.Decimal(14, 4)
+  precoUnitarioCentavos Int     @map("preco_unitario_centavos")
+  quantidadeRecebida    Decimal @default(0) @map("quantidade_recebida") @db.Decimal(14, 4)
+
+  pedido           Pedido            @relation(fields: [pedidoId], references: [id], onDelete: Restrict)
+  itensRecebimento ItemRecebimento[]
+
+  @@index([pedidoId])
+  @@map("item_pedido")
+}
+
+model Recebimento {
+  id           String   @id @default(uuid()) @db.Uuid
+  codigo       String   @unique @db.VarChar(20)
+  pedidoId     String   @map("pedido_id") @db.Uuid
+  data         DateTime @db.Date
+  chaveComando String   @unique @map("chave_comando") @db.Uuid
+  criadoEm     DateTime @default(now()) @map("criado_em") @db.Timestamptz
+
+  pedido Pedido            @relation(fields: [pedidoId], references: [id], onDelete: Restrict)
+  itens  ItemRecebimento[]
+
+  @@index([pedidoId])
+  @@map("recebimento")
+}
+
+model ItemRecebimento {
+  id            String  @id @default(uuid()) @db.Uuid
+  recebimentoId String  @map("recebimento_id") @db.Uuid
+  itemPedidoId  String  @map("item_pedido_id") @db.Uuid
+  quantidade    Decimal @db.Decimal(14, 4)
+
+  recebimento Recebimento @relation(fields: [recebimentoId], references: [id], onDelete: Restrict)
+  itemPedido  ItemPedido  @relation(fields: [itemPedidoId], references: [id], onDelete: Restrict)
+
+  @@index([recebimentoId])
+  @@index([itemPedidoId])
+  @@map("item_recebimento")
+}
