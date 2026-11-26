@@ -8,14 +8,20 @@ import { AuthContext, type AuthContextProps } from "react-oidc-context";
 import { MemoryRouter } from "react-router";
 import { PaginaObras } from "./PaginaObras.tsx";
 
-/** Login simulado: só o que a tela lê do token (id e nome). */
-const autenticacao = {
-  user: { profile: { sub: "id-do-gestor", name: "Gabriel Gestor" } },
-} as unknown as AuthContextProps;
+/** Login simulado: só o que a tela lê do token (id, nome e perfis em realm_access.roles). */
+function autenticacao(perfis: string[]) {
+  const carga = btoa(JSON.stringify({ realm_access: { roles: perfis } }));
+  return {
+    user: {
+      profile: { sub: "id-do-gestor", name: "Gabriel Gestor" },
+      access_token: `cabecalho.${carga}.assinatura`,
+    },
+  } as unknown as AuthContextProps;
+}
 
-function renderizar() {
+function renderizar(perfis: string[] = ["gestor"]) {
   render(
-    <AuthContext.Provider value={autenticacao}>
+    <AuthContext.Provider value={autenticacao(perfis)}>
       <QueryClientProvider client={new QueryClient()}>
         <MemoryRouter>
           <PaginaObras />
@@ -84,5 +90,16 @@ describe("PaginaObras", () => {
       ["OBR-00002", "Galpão Industrial", "Itabaiana/SE", "Em execução", "id-de-outro-gestor"],
       ["OBR-00003", "Obra antiga", "Aracaju/SE", "Concluída", "—"],
     ]);
+  });
+
+  it.each([
+    ["gestor", true],
+    ["administrador", true],
+    ["padrao", false],
+  ])("formulário de cadastro para o perfil %s: %s (UC-OBR-01)", async (perfil, visivel) => {
+    globalThis.fetch = jest.fn(async () => ({ ok: true, json: async () => [] })) as never;
+    renderizar([perfil]);
+    await screen.findByRole("table", { name: "Obras cadastradas" });
+    expect(screen.queryByRole("button", { name: "Cadastrar" }) !== null).toBe(visivel);
   });
 });

@@ -5,6 +5,8 @@ import type { ConsultaPanorama, ResultadoObra } from "../../control/obra-aplicac
 import type { SituacaoObra } from "../../entity/situacao-obra.ts";
 import { buscarHistorico, buscarPanorama, enviarSituacao } from "./cliente-obras.ts";
 import { useNomeUsuario } from "./nome-usuario.ts";
+import { ResponsavelTecnico } from "./ResponsavelTecnico.tsx";
+import { VinculosObra } from "./VinculosObra.tsx";
 import "./obras.css";
 
 /** Rótulos dos atributos do histórico, na ordem da tabela de operações da ERS. */
@@ -12,6 +14,13 @@ const ROTULOS_ATRIBUTOS: Record<string, string> = {
   anterior: "Situação anterior",
   nova: "Situação nova",
   justificativa: "Justificativa",
+  usuario: "Usuário",
+  papel: "Papel",
+  gestorAnterior: "Gestor responsável anterior",
+  gestorNovo: "Gestor responsável novo",
+  campo: "Campo",
+  valorAnterior: "Valor anterior",
+  valorNovo: "Valor novo",
 };
 
 const ordemAtributo = (atributo: string) => {
@@ -52,7 +61,9 @@ export function PaginaObra() {
     queryKey: [codigo, "panorama"],
     queryFn: () => buscarPanorama(codigo),
   });
-  const [telaAberta, setTelaAberta] = useState<"situacao" | "historico" | null>(null);
+  const [telaAberta, setTelaAberta] = useState<
+    "situacao" | "historico" | "vinculos" | "tecnico" | null
+  >(null);
   const [aviso, setAviso] = useState<string | null>(null);
 
   if (consulta.isPending) return <p>Carregando…</p>;
@@ -65,13 +76,23 @@ export function PaginaObra() {
         {obra.codigo} · {obra.nome}
       </h1>
       <p>
-        {obra.tipo} · {obra.cidade}/{obra.uf} · Gestor responsável: {nomeUsuario(obra.gestorId)} ·
-        Situação: <strong>{obra.situacao}</strong>
+        {obra.tipo} · {obra.cidade}/{obra.uf} · Gestor responsável:{" "}
+        {obra.gestorNome ?? nomeUsuario(obra.gestorId)} · Situação: <strong>{obra.situacao}</strong>
       </p>
       <div className="obr-acoes">
         {obra.transicoes.length > 0 && (
           <button type="button" onClick={() => setTelaAberta("situacao")}>
             Alterar situação
+          </button>
+        )}
+        {obra.podeAlterarDados && obra.transicoes.length > 0 && (
+          <button type="button" onClick={() => setTelaAberta("tecnico")}>
+            Responsável técnico
+          </button>
+        )}
+        {obra.podeManterVinculos && (
+          <button type="button" onClick={() => setTelaAberta("vinculos")}>
+            Vínculos
           </button>
         )}
         {obra.podeConsultarHistorico && (
@@ -97,7 +118,7 @@ export function PaginaObra() {
         </div>
         <div>
           <dt>Responsável técnico</dt>
-          <dd>{obra.tecnicoId ?? "—"}</dd>
+          <dd>{obra.tecnicoNome ?? "—"}</dd>
         </div>
       </dl>
 
@@ -120,6 +141,8 @@ export function PaginaObra() {
         />
       )}
       {telaAberta === "historico" && <HistoricoObra codigo={obra.codigo} />}
+      {telaAberta === "vinculos" && <VinculosObra obra={obra} />}
+      {telaAberta === "tecnico" && <ResponsavelTecnico obra={obra} />}
     </section>
   );
 }
@@ -227,16 +250,19 @@ function HistoricoObra({ codigo }: { codigo: string }) {
         </tr>
       </thead>
       <tbody>
-        {consulta.data.map((registro) => (
+        {consulta.data.registros.map((registro) => (
           <tr key={registro.id}>
             <td>{new Date(registro.instante).toLocaleString("pt-BR")}</td>
-            <td>{nomeUsuario(registro.autorId)}</td>
+            <td>{consulta.data.nomes[registro.autorId] ?? nomeUsuario(registro.autorId)}</td>
             <td>{registro.operacao}</td>
             <td>
               {Object.entries(registro.atributos ?? {})
                 .filter(([, valor]) => valor !== null)
                 .sort(([a], [b]) => ordemAtributo(a) - ordemAtributo(b))
-                .map(([atributo, valor]) => `${ROTULOS_ATRIBUTOS[atributo] ?? atributo}: ${valor}`)
+                .map(
+                  ([atributo, valor]) =>
+                    `${ROTULOS_ATRIBUTOS[atributo] ?? atributo}: ${consulta.data.nomes[valor ?? ""] ?? valor}`,
+                )
                 .join(" · ")}
             </td>
           </tr>

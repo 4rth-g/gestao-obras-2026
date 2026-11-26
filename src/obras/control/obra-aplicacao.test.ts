@@ -1,7 +1,8 @@
 import { describe, expect, it } from "@jest/globals";
 import type { PerfilAcesso, UsuarioAutenticado } from "../../compartilhado/usuario.ts";
+import type { UsuarioDiretorio } from "./diretorio-usuarios.ts";
 import { ObraAplicacao } from "./obra-aplicacao.ts";
-import { repositorioObrasEmMemoria } from "./repositorio-obras-em-memoria.ts";
+import { diretorioEmMemoria, repositorioObrasEmMemoria } from "./repositorio-obras-em-memoria.ts";
 
 const HOJE = "2027-03-15";
 const JUSTIFICATIVA = "Falta de verba do proprietário";
@@ -10,6 +11,20 @@ function usuario(id: string, perfil: PerfilAcesso): UsuarioAutenticado {
   return { id, nome: id, email: null, perfis: [perfil] };
 }
 const gestor = usuario("GESTOR-1", "gestor");
+
+/** Usuários do diretório (Keycloak simulado). */
+const USUARIOS: UsuarioDiretorio[] = [
+  { id: "GESTOR-1", nome: "Gabriel Gestor", ativo: true, perfis: ["gestor"] },
+  { id: "GESTOR-2", nome: "Gina Gestora", ativo: true, perfis: ["gestor"] },
+  { id: "PADRAO-1", nome: "Paula Padrão", ativo: true, perfis: ["padrao"] },
+  { id: "INATIVO-1", nome: "Ivo Inativo", ativo: false, perfis: ["padrao"] },
+  ...["ADMIN-1", "OUTRO-1", "TECNICO-1", "CLIENTE-1", "INTEGRANTE-1", "ATOR-1"].map((id) => ({
+    id,
+    nome: id,
+    ativo: true,
+    perfis: [],
+  })),
+];
 
 /** Obra OBR-1 cadastrada pelo gestor, em Em planejamento e versão 0. */
 async function cenario() {
@@ -25,7 +40,10 @@ async function cenario() {
     },
     gestor.id,
   );
-  return { repositorio, aplicacao: new ObraAplicacao(repositorio, () => HOJE) };
+  return {
+    repositorio,
+    aplicacao: new ObraAplicacao(repositorio, diretorioEmMemoria(USUARIOS), () => HOJE),
+  };
 }
 
 describe("ObraAplicacao.alterarSituacao (UC-OBR-05)", () => {
@@ -196,5 +214,229 @@ describe("ObraAplicacao.consultarHistorico (T-OBR-6)", () => {
       papel: "Integrante da equipe",
     });
     expect((await aplicacao.consultarHistorico(integrante, "OBR-1")).tipo).toBe("SemPermissao");
+  });
+});
+
+describe("ObraAplicacao: vínculos (UC-OBR-06)", () => {
+  it("vincula usuário ativo e grava no histórico (RF-OBR-29, RF-OBR-40)", async () => {
+    const { repositorio, aplicacao } = await cenario();
+    expect(await aplicacao.vincular(gestor, "OBR-1", "PADRAO-1", "Cliente", 0)).toEqual({
+      tipo: "VinculosAlterados",
+    });
+    expect(await repositorio.papeisDoUsuario("OBR-1", "PADRAO-1")).toEqual(["Cliente"]);
+    expect(repositorio.historico.at(-1)).toMatchObject({
+      operacao: "Vinculação",
+      atributos: { usuario: "PADRAO-1", papel: "Cliente" },
+    });
+  });
+
+  it("permite mais de um papel, mas recusa papel repetido (A3, RF-OBR-30)", async () => {
+    const { aplicacao } = await cenario();
+    await aplicacao.vincular(gestor, "OBR-1", "PADRAO-1", "Cliente", 0);
+    expect(
+      (await aplicacao.vincular(gestor, "OBR-1", "PADRAO-1", "Integrante da equipe", 1)).tipo,
+    ).toBe("VinculosAlterados");
+    expect((await aplicacao.vincular(gestor, "OBR-1", "PADRAO-1", "Cliente", 2)).tipo).toBe(
+      "VinculoRepetido",
+    );
+  });
+
+  it.each([
+    ["conta inativa (RF-OBR-29)", "INATIVO-1", "Cliente", "UsuarioInativo"],
+    [
+      "Gestor da obra sem perfil Gestor (A4, RF-OBR-31)",
+      "PADRAO-1",
+      "Gestor da obra",
+      "GestorSemPerfil",
+    ],
+    ["usuário inexistente", "NINGUEM", "Cliente", "UsuarioNaoEncontrado"],
+  ] as const)("recusa vincular %s", async (_descricao, alvo, papel, esperado) => {
+    const { aplicacao } = await cenario();
+    expect((await aplicacao.vincular(gestor, "OBR-1", alvo, papel, 0)).tipo).toBe(esperado);
+  });
+
+  it("revoga um vínculo, mas não o de Gestor da obra do gestor responsável (A1, RF-OBR-33)", async () => {
+    const { repositorio, aplicacao } = await cenario();
+    await aplicacao.vincular(gestor, "OBR-1", "PADRAO-1", "Cliente", 0);
+    const vigentes = await repositorio.listarVinculos("OBR-1");
+    const doGestor = vigentes.find((vinculo) => vinculo.usuarioId === gestor.id)!;
+    const doCliente = vigentes.find((vinculo) => vinculo.usuarioId === "PADRAO-1")!;
+
+    expect((await aplicacao.revogar(gestor, "OBR-1", doGestor.id, 1)).tipo).toBe(
+      "RevogacaoDoGestorResponsavel",
+    );
+    expect((await aplicacao.revogar(gestor, "OBR-1", doCliente.id, 1)).tipo).toBe(
+      "VinculosAlterados",
+    );
+    expect(await repositorio.papeisDoUsuario("OBR-1", "PADRAO-1")).toEqual([]);
+  });
+
+  it("designa outro Gestor da obra como gestor responsável (A2, RF-OBR-34)", async () => {
+    const { repositorio, aplicacao } = await cenario();
+    expect((await aplicacao.designarGestor(gestor, "OBR-1", "GESTOR-2", 0)).tipo).toBe(
+      "GestorInvalido",
+    );
+    await aplicacao.vincular(gestor, "OBR-1", "GESTOR-2", "Gestor da obra", 0);
+    expect((await aplicacao.designarGestor(gestor, "OBR-1", "GESTOR-2", 1)).tipo).toBe(
+      "VinculosAlterados",
+    );
+    expect((await repositorio.obterPanorama("OBR-1"))?.gestorId).toBe("GESTOR-2");
+    expect(repositorio.historico.at(-1)).toMatchObject({
+      operacao: "Designação do gestor responsável",
+      atributos: { gestorAnterior: gestor.id, gestorNovo: "GESTOR-2" },
+    });
+  });
+
+  it("recusa sem permissão, em obra encerrada e com versão antiga", async () => {
+    const { aplicacao } = await cenario();
+    const padrao = usuario("PADRAO-1", "padrao");
+    expect((await aplicacao.vincular(padrao, "OBR-1", "PADRAO-1", "Cliente", 0)).tipo).toBe(
+      "SemPermissao",
+    );
+    expect((await aplicacao.vincular(gestor, "OBR-1", "PADRAO-1", "Cliente", 5)).tipo).toBe(
+      "Conflito",
+    );
+    await aplicacao.alterarSituacao(gestor, "OBR-1", "Cancelada", JUSTIFICATIVA, 0);
+    expect((await aplicacao.vincular(gestor, "OBR-1", "PADRAO-1", "Cliente", 1)).tipo).toBe(
+      "ObraEncerrada",
+    );
+  });
+
+  it("lista os vínculos com o nome e a situação da conta", async () => {
+    const { aplicacao } = await cenario();
+    expect(await aplicacao.consultarVinculos(gestor, "OBR-1")).toMatchObject({
+      versao: 0,
+      gestorId: gestor.id,
+      vinculos: [
+        { usuarioId: gestor.id, papel: "Gestor da obra", nome: "Gabriel Gestor", ativo: true },
+      ],
+    });
+  });
+});
+
+describe("ObraAplicacao.listar (UC-OBR-02)", () => {
+  it("traz o nome do gestor responsável, vindo do diretório (RF-OBR-13)", async () => {
+    const { aplicacao } = await cenario();
+    expect(await aplicacao.listar(usuario("ADMIN-1", "administrador"))).toMatchObject([
+      { codigo: "OBR-1", gestorId: gestor.id, gestorNome: "Gabriel Gestor" },
+    ]);
+  });
+});
+
+describe("ObraAplicacao.definirResponsavelTecnico (UC-OBR-04)", () => {
+  const tecnico = { nome: "Paulo Lima", conselho: "CREA", uf: "SE", registro: "123456" } as const;
+
+  it("associa o técnico, grava só a referência no histórico e libera Em execução (RF-OBR-09, 41, 22)", async () => {
+    const { repositorio, aplicacao } = await cenario();
+    const id = (await repositorio.cadastrarProfissional(tecnico))!;
+    expect(await aplicacao.definirResponsavelTecnico(gestor, "OBR-1", id, 0)).toEqual({
+      tipo: "DadosAlterados",
+    });
+    expect(repositorio.historico.at(-1)).toMatchObject({
+      operacao: "Alteração de dados gerais",
+      atributos: { campo: "Responsável técnico", valorAnterior: null, valorNovo: id },
+    });
+    expect(
+      (await aplicacao.alterarSituacao(gestor, "OBR-1", "Em execução", undefined, 1)).tipo,
+    ).toBe("Transicionada");
+  });
+
+  it("não retira o técnico de obra Em execução, só substitui (RF-OBR-18)", async () => {
+    const { repositorio, aplicacao } = await cenario();
+    const id = (await repositorio.cadastrarProfissional(tecnico))!;
+    const outro = (await repositorio.cadastrarProfissional({ ...tecnico, registro: "999" }))!;
+    await aplicacao.definirResponsavelTecnico(gestor, "OBR-1", id, 0);
+    await aplicacao.alterarSituacao(gestor, "OBR-1", "Em execução", undefined, 1);
+    expect((await aplicacao.definirResponsavelTecnico(gestor, "OBR-1", null, 2)).tipo).toBe(
+      "RetiradaNaoPermitida",
+    );
+    expect((await aplicacao.definirResponsavelTecnico(gestor, "OBR-1", outro, 2)).tipo).toBe(
+      "DadosAlterados",
+    );
+  });
+
+  it("recusa profissional inexistente, obra encerrada e quem não pode alterar", async () => {
+    const { repositorio, aplicacao } = await cenario();
+    const id = (await repositorio.cadastrarProfissional(tecnico))!;
+    expect((await aplicacao.definirResponsavelTecnico(gestor, "OBR-1", "NINGUEM", 0)).tipo).toBe(
+      "ProfissionalNaoEncontrado",
+    );
+    const padrao = usuario("PADRAO-1", "padrao");
+    expect((await aplicacao.definirResponsavelTecnico(padrao, "OBR-1", id, 0)).tipo).toBe(
+      "SemPermissao",
+    );
+    await aplicacao.alterarSituacao(gestor, "OBR-1", "Cancelada", JUSTIFICATIVA, 0);
+    expect((await aplicacao.definirResponsavelTecnico(gestor, "OBR-1", id, 1)).tipo).toBe(
+      "ObraEncerrada",
+    );
+  });
+});
+
+describe("ObraAplicacao.buscarUsuarios (UC-OBR-06)", () => {
+  it("busca só para quem mantém os vínculos da obra (login não substitui vínculo)", async () => {
+    const { aplicacao } = await cenario();
+    expect(await aplicacao.buscarUsuarios(gestor, "OBR-1", "Paula")).toMatchObject([
+      { nome: "Paula Padrão" },
+    ]);
+    const outroGestor = usuario("GESTOR-2", "gestor"); // perfil Gestor, mas sem vínculo na obra
+    expect(await aplicacao.buscarUsuarios(outroGestor, "OBR-1", "Paula")).toEqual([]);
+  });
+});
+
+describe("RF-OBR-35: conta desativada não opera, mesmo com token ainda válido", () => {
+  /** Cenário com o gestor desativado no diretório depois de autenticado. */
+  async function cenarioGestorDesativado() {
+    const { repositorio } = await cenario();
+    const desativados = USUARIOS.map((encontrado) =>
+      encontrado.id === gestor.id ? { ...encontrado, ativo: false } : encontrado,
+    );
+    return {
+      repositorio,
+      aplicacao: new ObraAplicacao(repositorio, diretorioEmMemoria(desativados)),
+    };
+  }
+
+  it("recusa vincular, alterar situação e trocar o técnico", async () => {
+    const { repositorio, aplicacao } = await cenarioGestorDesativado();
+    const tecnico = (await repositorio.cadastrarProfissional({
+      nome: "Paulo Lima",
+      conselho: "CREA",
+      uf: "SE",
+      registro: "1",
+    }))!;
+    expect((await aplicacao.vincular(gestor, "OBR-1", "PADRAO-1", "Cliente", 0)).tipo).toBe(
+      "SemPermissao",
+    );
+    expect(
+      (await aplicacao.alterarSituacao(gestor, "OBR-1", "Cancelada", JUSTIFICATIVA, 0)).tipo,
+    ).toBe("SemPermissao");
+    expect((await aplicacao.definirResponsavelTecnico(gestor, "OBR-1", tecnico, 0)).tipo).toBe(
+      "SemPermissao",
+    );
+    expect(repositorio.historico).toHaveLength(1); // só o cadastro
+  });
+
+  it("não lista nem mostra a obra", async () => {
+    const { aplicacao } = await cenarioGestorDesativado();
+    expect(await aplicacao.listar(gestor)).toEqual([]);
+    expect(await aplicacao.consultarPanorama(gestor, "OBR-1")).toBeUndefined();
+  });
+
+  it("com o diretório fora do ar, recusa escrita e mantém a consulta", async () => {
+    const { repositorio } = await cenario();
+    const foraDoAr = {
+      buscar: async () => [],
+      obter: async () => {
+        throw new Error("Keycloak indisponível");
+      },
+    };
+    const aplicacao = new ObraAplicacao(repositorio, foraDoAr);
+    expect((await aplicacao.vincular(gestor, "OBR-1", "PADRAO-1", "Cliente", 0)).tipo).toBe(
+      "FalhaAoGravar",
+    );
+    expect(
+      (await aplicacao.alterarSituacao(gestor, "OBR-1", "Cancelada", JUSTIFICATIVA, 0)).tipo,
+    ).toBe("FalhaAoGravar");
+    expect((await aplicacao.consultarPanorama(gestor, "OBR-1"))?.codigo).toBe("OBR-1");
   });
 });
