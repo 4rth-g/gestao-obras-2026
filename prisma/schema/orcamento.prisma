@@ -1,0 +1,54 @@
+// UC-ORC-01: Orçamento previsto, versionamento e previsões por categoria/EAP.
+
+model Orcamento {
+  id         String            @id @default(uuid()) @db.Uuid
+  obraCodigo String            @unique @map("obra_codigo") @db.VarChar(20)
+  codigoBase String            @unique @map("codigo_base") @db.VarChar(24)
+  criadoEm   DateTime          @default(now()) @map("criado_em") @db.Timestamptz
+  obra       Obra              @relation(fields: [obraCodigo], references: [codigo], onDelete: Restrict)
+  versoes    VersaoOrcamento[]
+
+  @@map("orcamento")
+}
+
+model VersaoOrcamento {
+  id            String     @id @default(uuid()) @db.Uuid
+  orcamentoId   String     @map("orcamento_id") @db.Uuid
+  numero        Int
+  situacao      String     @db.VarChar(20)
+  justificativa String?
+  autorId       String     @map("autor_id") @db.Uuid
+  vigente       Boolean    @default(true)
+  criadaEm      DateTime   @default(now()) @map("criada_em") @db.Timestamptz
+  orcamento     Orcamento  @relation(fields: [orcamentoId], references: [id], onDelete: Restrict)
+  previsoes     Previsao[]
+
+  @@unique([orcamentoId, numero])
+  @@index([orcamentoId, vigente])
+  @@map("versao_orcamento")
+}
+
+model Previsao {
+  id          String          @id @default(uuid()) @db.Uuid
+  versaoId    String          @map("versao_id") @db.Uuid
+  obraCodigo  String          @map("obra_codigo") @db.VarChar(20)
+  categoria   String          @db.VarChar(30)
+  etapaId     String?         @map("etapa_id") @db.Uuid
+  atividadeId String?         @map("atividade_id") @db.Uuid
+  valor       Decimal         @db.Decimal(18, 2)
+  versao      VersaoOrcamento @relation(fields: [versaoId], references: [id], onDelete: Restrict)
+  etapa       Etapa?          @relation(fields: [obraCodigo, etapaId], references: [obraCodigo, id], onDelete: Restrict)
+  atividade   Atividade?      @relation(fields: [obraCodigo, atividadeId], references: [obraCodigo, id], onDelete: Restrict)
+
+  @@index([versaoId])
+  @@index([obraCodigo, etapaId])
+  @@index([obraCodigo, atividadeId])
+  @@map("previsao")
+}
+
+model SequenciaOrcamento {
+  ano    Int @id
+  ultimo Int
+
+  @@map("sequencia_orcamento")
+}

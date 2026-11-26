@@ -1,6 +1,8 @@
 import {
   PaginaObra,
   PaginaObras,
+  PaginaOrcamento,
+  PaginaMovimentacoes,
   PaginaPlanejamento,
   PaginaMarcos,
   PaginaDependencias,
@@ -26,6 +28,8 @@ export const roteador = createBrowserRouter([
       { path: "obras", element: <PaginaObras /> },
       { path: "obras/:codigo", element: <PaginaObra /> },
       { path: "planejamento", element: <PaginaPlanejamento /> },
+      { path: "orcamento", element: <PaginaOrcamento /> },
+      { path: "materiais", element: <PaginaMovimentacoes /> },
     ],
   },
 ]);

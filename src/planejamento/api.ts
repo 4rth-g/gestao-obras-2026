@@ -22,7 +22,14 @@ export {
   type ReferenciaEtapa,
 } from "./control/referencias-etapa.ts";
 
-export { CONSULTA_PLANEJAMENTO, type ConsultaPlanejamento } from "./control/consulta-publica.ts";
+export {
+  CONSULTA_PLANEJAMENTO,
+  type ConsultaPlanejamento,
+  type ReferenciaEtapaEap,
+  type ReferenciaAtividadeEap,
+  type ResultadoReferenciasEap,
+} from "./control/consulta-publica.ts";
+
 export {
   RECEBIMENTO_CONTROLE_PLANEJAMENTO,
   FONTES_DISPONIBILIDADE_PLANEJAMENTO,
@@ -30,6 +37,7 @@ export {
   type FonteDisponibilidade,
   type PedidoDisponibilidade,
 } from "./control/contratos-integracao.ts";
+
 export type {
   EventoControle,
   ConfirmacaoEvento,

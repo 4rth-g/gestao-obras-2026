@@ -1,0 +1,97 @@
+// Módulo Materiais e Estoque — mapeamento objeto-relacional.
+
+model Material {
+  id                   String             @id @default(uuid()) @db.Uuid
+  codigoInterno        String             @unique @map("codigo_interno") @db.VarChar(30)
+  descricaoPadronizada String             @map("descricao_padronizada") @db.VarChar(100)
+  descricaoNormalizada String             @map("descricao_normalizada") @db.VarChar(100)
+  unidadeEstoque       String             @map("unidade_estoque") @db.VarChar(20)
+  categoria            String             @db.VarChar(60)
+  situacao             String             @default("Ativa") @db.VarChar(20)
+  criadoEm             DateTime           @default(now()) @map("criado_em") @db.Timestamptz
+  saldos               DepositoMaterial[]
+  movimentacoes        Movimentacao[]
+  reservas             Reserva[]
+
+  @@unique([descricaoNormalizada, unidadeEstoque])
+  @@map("material")
+}
+
+model Deposito {
+  id                   String             @id @default(uuid()) @db.Uuid
+  obraCodigo           String             @map("obra_codigo") @db.VarChar(20)
+  nome                 String             @db.VarChar(100)
+  ativo                Boolean            @default(true)
+  criadoEm             DateTime           @default(now()) @map("criado_em") @db.Timestamptz
+  obra                 Obra               @relation(fields: [obraCodigo], references: [codigo], onDelete: Restrict)
+  saldos               DepositoMaterial[]
+  movimentacoesOrigem  Movimentacao[]     @relation("MovimentacaoOrigem")
+  movimentacoesDestino Movimentacao[]     @relation("MovimentacaoDestino")
+  reservas             Reserva[]
+
+  @@unique([obraCodigo, nome])
+  @@index([obraCodigo])
+  @@map("deposito")
+}
+
+model DepositoMaterial {
+  depositoId    String   @map("deposito_id") @db.Uuid
+  materialId    String   @map("material_id") @db.Uuid
+  saldoFisico   Decimal  @default(0) @map("saldo_fisico") @db.Decimal(18, 4)
+  estoqueMinimo Decimal  @default(0) @map("estoque_minimo") @db.Decimal(18, 4)
+  atualizadoEm  DateTime @updatedAt @map("atualizado_em") @db.Timestamptz
+  deposito      Deposito @relation(fields: [depositoId], references: [id], onDelete: Restrict)
+  material      Material @relation(fields: [materialId], references: [id], onDelete: Restrict)
+
+  @@id([depositoId, materialId])
+  @@map("deposito_material")
+}
+
+model Movimentacao {
+  id                    String    @id @default(uuid()) @db.Uuid
+  obraCodigo            String    @map("obra_codigo") @db.VarChar(20)
+  tipo                  String    @db.VarChar(20) // Entrada | Saida | Transferencia | Ajuste
+  materialId            String    @map("material_id") @db.Uuid
+  depositoOrigemId      String    @map("deposito_origem_id") @db.Uuid
+  depositoDestinoId     String?   @map("deposito_destino_id") @db.Uuid
+  quantidade            Decimal   @db.Decimal(18, 4)
+  saldoResultante       Decimal?  @map("saldo_resultante") @db.Decimal(18, 4)
+  atividadeId           String?   @map("atividade_id") @db.Uuid
+  reservaId             String?   @map("reserva_id") @db.Uuid
+  responsavelId         String    @map("responsavel_id") @db.Uuid
+  confirmadaRecebimento Boolean   @default(true) @map("confirmada_recebimento")
+  confirmadaPorId       String?   @map("confirmada_por_id") @db.Uuid
+  confirmadaEm          DateTime? @map("confirmada_em") @db.Timestamptz
+  observacao            String?   @db.VarChar(500)
+  registradaEm          DateTime  @default(now()) @map("registrada_em") @db.Timestamptz
+
+  obra            Obra      @relation(fields: [obraCodigo], references: [codigo], onDelete: Restrict)
+  material        Material  @relation(fields: [materialId], references: [id], onDelete: Restrict)
+  depositoOrigem  Deposito  @relation("MovimentacaoOrigem", fields: [depositoOrigemId], references: [id], onDelete: Restrict)
+  depositoDestino Deposito? @relation("MovimentacaoDestino", fields: [depositoDestinoId], references: [id], onDelete: Restrict)
+
+  @@index([obraCodigo, registradaEm])
+  @@index([depositoOrigemId, materialId])
+  @@map("movimentacao_material")
+}
+
+model Reserva {
+  id                  String   @id @default(uuid()) @db.Uuid
+  obraCodigo          String   @map("obra_codigo") @db.VarChar(20)
+  depositoId          String   @map("deposito_id") @db.Uuid
+  materialId          String   @map("material_id") @db.Uuid
+  atividadeId         String   @map("atividade_id") @db.Uuid
+  quantidadeReservada Decimal  @map("quantidade_reservada") @db.Decimal(18, 4)
+  quantidadeAtendida  Decimal  @default(0) @map("quantidade_atendida") @db.Decimal(18, 4)
+  validade            DateTime @db.Date
+  situacao            String   @default("Ativa") @db.VarChar(30)
+  responsavelId       String   @map("responsavel_id") @db.Uuid
+  criadaEm            DateTime @default(now()) @map("criada_em") @db.Timestamptz
+
+  obra     Obra     @relation(fields: [obraCodigo], references: [codigo], onDelete: Restrict)
+  deposito Deposito @relation(fields: [depositoId], references: [id], onDelete: Restrict)
+  material Material @relation(fields: [materialId], references: [id], onDelete: Restrict)
+
+  @@index([depositoId, materialId, situacao])
+  @@map("reserva_material")
+}
