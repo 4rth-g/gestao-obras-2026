@@ -28,6 +28,19 @@ const formatoMoeda = new Intl.NumberFormat("pt-BR", {
   currency: "BRL",
 });
 
+// Converte entradas vazias ou nulas sem lançar exceções.
+function textoOuNull(valor: unknown): string | null {
+  return typeof valor === "string" ? valor.trim() || null : null;
+}
+
+function diariaOuNull(valor: unknown): number | null {
+  if (valor == null || (typeof valor === "string" && valor.trim() === "")) {
+    return null;
+  }
+
+  return Number(valor);
+}
+
 function mensagemErro(r: RespostaOperacaoFER): string {
   switch (r.tipo) {
     case "DadosInvalidos":
@@ -40,6 +53,10 @@ function mensagemErro(r: RespostaOperacaoFER): string {
       return "Integração externa ainda indisponível.";
     case "NaoEncontrado":
       return "Item não encontrado.";
+    case "NaoEquipamento":
+      return "Qualificações só podem ser exigidas de equipamentos.";
+    case "QualificacaoInexistente":
+      return "A qualificação informada não existe no PES.";
     case "JaExigida":
       return "Essa qualificação já é exigida.";
     case "NaoExigida":
@@ -72,6 +89,7 @@ export function PaginaFerramentas() {
   const [itemQualificacoes, setItemQualificacoes] = useState<ItemResumoMaquinario | null>(null);
   const [novaQualificacao, setNovaQualificacao] = useState("");
 
+  // UC-FER-01 / T-FER-1 — Consultar itens e aplicar filtros.
   const consulta = useQuery({
     queryKey: ["fer-itens", tipo, categoria],
     queryFn: () =>
@@ -81,6 +99,7 @@ export function PaginaFerramentas() {
       }),
   });
 
+  // UC-FER-01 / RF-FER-02 — Consultar qualificações.
   const qualificacoes = useQuery({
     queryKey: ["fer-qualificacoes", itemQualificacoes?.id],
     queryFn: () => buscarQualificacoes(itemQualificacoes!.id),
@@ -96,7 +115,10 @@ export function PaginaFerramentas() {
     resolver: zodResolver(esquemaAlteracaoItemMaquinario),
   });
 
-  const cadastro = useMutation({ mutationFn: cadastrarItem });
+  const cadastro = useMutation({
+    mutationFn: cadastrarItem,
+  });
+
   const alteracao = useMutation({
     mutationFn: ({ id, dados }: { id: string; dados: DadosAlteracaoItemMaquinario }) =>
       alterarItem(id, dados),
@@ -112,10 +134,13 @@ export function PaginaFerramentas() {
       removerQualificacao(itemId, qualificacaoId),
   });
 
+  // Cadastro de ferramentas e equipamentos.
   async function cadastrar(dados: DadosCadastroItemMaquinario) {
     setAviso("");
+
     try {
       const resultado = await cadastro.mutateAsync(dados);
+
       if (resultado.tipo !== "Cadastrado") {
         setAviso(mensagemErro(resultado));
         return;
@@ -123,6 +148,7 @@ export function PaginaFerramentas() {
 
       setAviso(`Item cadastrado: ${resultado.id}.`);
       formCadastro.reset(valoresIniciais);
+
       await clienteQuery.invalidateQueries({
         queryKey: ["fer-itens"],
       });
@@ -131,9 +157,11 @@ export function PaginaFerramentas() {
     }
   }
 
+  // Preparar formulário de alteração.
   function iniciarEdicao(item: ItemResumoMaquinario) {
     setAviso("");
     setEmEdicao(item);
+
     formAlteracao.reset({
       descricao: item.descricao,
       categoria: item.categoria,
@@ -143,8 +171,10 @@ export function PaginaFerramentas() {
     });
   }
 
+  // Alterar item existente.
   async function salvarAlteracao(dados: DadosAlteracaoItemMaquinario) {
     if (!emEdicao) return;
+
     setAviso("");
 
     try {
@@ -160,6 +190,7 @@ export function PaginaFerramentas() {
 
       setAviso("Item atualizado.");
       setEmEdicao(null);
+
       await clienteQuery.invalidateQueries({
         queryKey: ["fer-itens"],
       });
@@ -168,8 +199,10 @@ export function PaginaFerramentas() {
     }
   }
 
+  // RF-FER-02 — Incluir qualificação exigida.
   async function adicionarQualificacao() {
     if (!itemQualificacoes || !novaQualificacao.trim()) return;
+
     setAviso("");
 
     try {
@@ -185,6 +218,7 @@ export function PaginaFerramentas() {
 
       setNovaQualificacao("");
       setAviso("Qualificação incluída.");
+
       await clienteQuery.invalidateQueries({
         queryKey: ["fer-qualificacoes", itemQualificacoes.id],
       });
@@ -193,8 +227,10 @@ export function PaginaFerramentas() {
     }
   }
 
+  // RF-FER-02 — Remover qualificação exigida.
   async function excluirQualificacao(qualificacaoId: string) {
     if (!itemQualificacoes) return;
+
     setAviso("");
 
     try {
@@ -209,6 +245,7 @@ export function PaginaFerramentas() {
       }
 
       setAviso("Qualificação removida.");
+
       await clienteQuery.invalidateQueries({
         queryKey: ["fer-qualificacoes", itemQualificacoes.id],
       });
@@ -217,6 +254,7 @@ export function PaginaFerramentas() {
     }
   }
 
+  // useWatch evita o warning do React Compiler.
   const origem = useWatch({
     control: formCadastro.control,
     name: "origem",
@@ -228,7 +266,7 @@ export function PaginaFerramentas() {
 
       {aviso && <p role="status">{aviso}</p>}
 
-      {/* UC-FER-01 / T-FER-1 */}
+      {/* UC-FER-01 / T-FER-1 — Listagem e filtros */}
       <h2>Itens cadastrados</h2>
 
       <label>
@@ -253,6 +291,7 @@ export function PaginaFerramentas() {
       </label>
 
       {consulta.isPending && <p>Carregando itens...</p>}
+
       {consulta.isError && (
         <p role="alert">Não foi possível listar os itens. Verifique suas permissões.</p>
       )}
@@ -292,7 +331,7 @@ export function PaginaFerramentas() {
         </ul>
       )}
 
-      {/* UC-FER-01 / T-FER-2 */}
+      {/* UC-FER-01 / T-FER-2 — Cadastro */}
       <h2>Cadastrar item</h2>
 
       <form onSubmit={formCadastro.handleSubmit(cadastrar)} noValidate>
@@ -300,6 +339,7 @@ export function PaginaFerramentas() {
           Descrição
           <input {...formCadastro.register("descricao")} />
         </label>
+
         {formCadastro.formState.errors.descricao && (
           <p role="alert">{formCadastro.formState.errors.descricao.message}</p>
         )}
@@ -308,6 +348,7 @@ export function PaginaFerramentas() {
           Categoria
           <input {...formCadastro.register("categoria")} />
         </label>
+
         {formCadastro.formState.errors.categoria && (
           <p role="alert">{formCadastro.formState.errors.categoria.message}</p>
         )}
@@ -342,10 +383,11 @@ export function PaginaFerramentas() {
           Identificação
           <input
             {...formCadastro.register("identificacao", {
-              setValueAs: (v: string) => v.trim() || null,
+              setValueAs: textoOuNull,
             })}
           />
         </label>
+
         {formCadastro.formState.errors.identificacao && (
           <p role="alert">{formCadastro.formState.errors.identificacao.message}</p>
         )}
@@ -358,7 +400,7 @@ export function PaginaFerramentas() {
               min="0"
               step="0.01"
               {...formCadastro.register("diaria", {
-                setValueAs: (v: string) => (v === "" ? null : Number(v)),
+                setValueAs: diariaOuNull,
               })}
             />
           </label>
@@ -370,10 +412,11 @@ export function PaginaFerramentas() {
               UUID do item de pedido (COM)
               <input
                 {...formCadastro.register("itemPedidoId", {
-                  setValueAs: (v: string) => v.trim() || null,
+                  setValueAs: textoOuNull,
                 })}
               />
             </label>
+
             <p>O cadastro de locados depende da integração COM.</p>
           </>
         )}
@@ -381,6 +424,7 @@ export function PaginaFerramentas() {
         {formCadastro.formState.errors.diaria && (
           <p role="alert">{formCadastro.formState.errors.diaria.message}</p>
         )}
+
         {formCadastro.formState.errors.itemPedidoId && (
           <p role="alert">{formCadastro.formState.errors.itemPedidoId.message}</p>
         )}
@@ -390,9 +434,11 @@ export function PaginaFerramentas() {
         </button>
       </form>
 
+      {/* UC-FER-01 / T-FER-2 — Alteração */}
       {emEdicao && (
         <section>
           <h2>Alterar {emEdicao.codigo}</h2>
+
           <p>Tipo e origem permanecem inalterados.</p>
 
           <form onSubmit={formAlteracao.handleSubmit(salvarAlteracao)} noValidate>
@@ -410,22 +456,24 @@ export function PaginaFerramentas() {
               Identificação
               <input
                 {...formAlteracao.register("identificacao", {
-                  setValueAs: (v: string) => v.trim() || null,
+                  setValueAs: textoOuNull,
                 })}
               />
             </label>
 
-            <label>
-              Diária (R$)
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                {...formAlteracao.register("diaria", {
-                  setValueAs: (v: string) => (v === "" ? null : Number(v)),
-                })}
-              />
-            </label>
+            {emEdicao.origem === "proprio" && (
+              <label>
+                Diária (R$)
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  {...formAlteracao.register("diaria", {
+                    setValueAs: diariaOuNull,
+                  })}
+                />
+              </label>
+            )}
 
             <label>
               <input type="checkbox" {...formAlteracao.register("ativo")} />
@@ -439,6 +487,7 @@ export function PaginaFerramentas() {
             <button type="submit" disabled={formAlteracao.formState.isSubmitting}>
               Salvar alterações
             </button>
+
             <button type="button" onClick={() => setEmEdicao(null)}>
               Cancelar
             </button>
@@ -446,12 +495,13 @@ export function PaginaFerramentas() {
         </section>
       )}
 
-      {/* UC-FER-01 / RF-FER-02 */}
+      {/* UC-FER-01 / RF-FER-02 — Qualificações exigidas */}
       {itemQualificacoes && (
         <section>
           <h2>Qualificações — {itemQualificacoes.codigo}</h2>
 
           {qualificacoes.isPending && <p>Carregando qualificações...</p>}
+
           {qualificacoes.isError && <p role="alert">Não foi possível consultar qualificações.</p>}
 
           <ul>
