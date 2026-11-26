@@ -1,20 +1,21 @@
 import { describe, expect, it } from "@jest/globals";
-import { BadRequestException, ConflictException, ForbiddenException } from "@nestjs/common";
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  ServiceUnavailableException,
+} from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import {
   REPOSITORIO_ITENS_MAQUINARIO,
   type RepositorioItensMaquinario,
 } from "../../control/repositorio-itens-maquinario.ts";
-
 import { ItensMaquinarioController } from "./itens-maquinario.controller.ts";
-
 import { CONSULTA_ITENS_MAQUINARIO } from "../../control/repositorio-listagem-itens.ts";
-
 import { REPOSITORIO_ALTERACAO_ITENS } from "../../control/repositorio-alteracao-itens.ts";
-
 import type { UsuarioAutenticado } from "../../../compartilhado/usuario.ts";
-
 import { AUTORIZACAO_LISTAGEM_ITENS } from "../../control/autorizar-listagem-itens.ts";
+import { REPOSITORIO_QUALIFICACOES } from "../../control/repositorio-qualificacoes.ts";
 
 function repositorioEmMemoria(): RepositorioItensMaquinario {
   const identificacoes = new Set<string>();
@@ -68,6 +69,15 @@ async function criarController() {
         useValue: {
           consultarContexto: async () => undefined,
           listarContextos: async () => [],
+        },
+      },
+      {
+        provide: REPOSITORIO_QUALIFICACOES,
+        useValue: {
+          buscarTipoItem: async () => "equipamento",
+          incluir: async () => true,
+          remover: async () => true,
+          listar: async () => ["OPERAR-BETONEIRA"],
         },
       },
     ],
@@ -178,6 +188,38 @@ describe("ItensMaquinarioController", () => {
         {},
       ),
     ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it("lista qualificacoes do equipamento", async () => {
+    const controller = await criarController();
+
+    const resultado = await controller.listarQualificacoes(
+      usuarioGestor,
+      "123e4567-e89b-42d3-a456-426614174000",
+    );
+
+    expect(resultado).toEqual(["OPERAR-BETONEIRA"]);
+  });
+
+  it("remove qualificacao exigida", async () => {
+    const controller = await criarController();
+
+    const resultado = await controller.removerQualificacao(
+      "123e4567-e89b-42d3-a456-426614174000",
+      "OPERAR-BETONEIRA",
+    );
+
+    expect(resultado).toEqual({ tipo: "Removida" });
+  });
+
+  it("recusa inclusao sem integracao PES", async () => {
+    const controller = await criarController();
+
+    await expect(
+      controller.incluirQualificacao("123e4567-e89b-42d3-a456-426614174000", {
+        qualificacaoId: "OPERAR-BETONEIRA",
+      }),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
   });
 });
 

@@ -8,6 +8,9 @@ import { CONSULTA_ITENS_MAQUINARIO } from "./control/repositorio-listagem-itens.
 import { RepositorioItensMaquinarioPrisma } from "./infra/repositorio-itens-maquinario-prisma.ts";
 import { ConsultaItensMaquinarioPrisma } from "./infra/consulta-itens-maquinario-prisma.ts";
 
+import { REPOSITORIO_QUALIFICACOES } from "./control/repositorio-qualificacoes.ts";
+import { RepositorioQualificacoesPrisma } from "./infra/repositorio-qualificacoes-prisma.ts";
+
 @Module({
   controllers: [ItensMaquinarioController],
   providers: [
@@ -26,6 +29,11 @@ import { ConsultaItensMaquinarioPrisma } from "./infra/consulta-itens-maquinario
       // UC-FER-01 / T-FER-1 — Listagem.
       provide: CONSULTA_ITENS_MAQUINARIO,
       useClass: ConsultaItensMaquinarioPrisma,
+    },
+    {
+      // UC-FER-01 / RF-FER-02 — Qualificações.
+      provide: REPOSITORIO_QUALIFICACOES,
+      useClass: RepositorioQualificacoesPrisma,
     },
   ],
 })

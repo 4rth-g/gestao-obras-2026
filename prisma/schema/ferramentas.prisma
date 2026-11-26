@@ -32,5 +32,18 @@ identificacao String? @unique @db.VarChar(80)
 
   itemPedidoId String? @map("item_pedido_id") @db.Uuid
 
+  qualificacoesExigidas QualificacaoExigidaItem[]
+
   @@map("item_maquinario")
+}
+
+// UC-FER-01 / RF-FER-02 — Qualificações exigidas.
+model QualificacaoExigidaItem {
+  itemId         String @map("item_id") @db.Uuid
+  qualificacaoId String @map("qualificacao_id") @db.VarChar(100)
+
+  item ItemMaquinario @relation(fields: [itemId], references: [id], onDelete: Restrict)
+
+  @@id([itemId, qualificacaoId])
+  @@map("qualificacao_exigida_item")
 }
