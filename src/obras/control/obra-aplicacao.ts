@@ -1,5 +1,6 @@
 import type { ErrosDeCampo } from "../../compartilhado/erros-de-campo.ts";
 import { camposInvalidos, falha } from "../../compartilhado/resultado.ts";
+import { dataDeHoje } from "../../compartilhado/data.ts";
 import type { UsuarioAutenticado } from "../../compartilhado/usuario.ts";
 import type { ResultadoTransicao } from "../entity/obra.ts";
 import { pode } from "../entity/permissoes-obra.ts";
@@ -101,8 +102,6 @@ const CAMPOS_DADOS_GERAIS = [
   ["cep", "CEP"],
   ["proprietarioId", "Proprietário"], // RF-OBR-41: só a referência
 ] as const;
-
-const dataDeHoje = () => new Date().toISOString().slice(0, 10);
 
 /** ObraAplicacao (figuras 13 e 20 da P2): roteiro das operações que alteram uma obra. */
 export class ObraAplicacao {
