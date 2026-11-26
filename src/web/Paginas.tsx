@@ -21,3 +21,7 @@ export const PaginaExecucao = lazy(async () => ({
 export const PaginaHistorico = lazy(async () => ({
   default: (await import("../planejamento/boundary/web/PaginaHistorico.tsx")).PaginaHistorico,
 }));
+
+export const PaginaFornecedores = lazy(async () => ({
+  default: (await import("../compras/boundary/web/PaginaFornecedores.tsx")).PaginaFornecedores,
+}));
