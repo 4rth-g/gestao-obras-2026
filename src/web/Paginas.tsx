@@ -28,4 +28,10 @@ export const PaginaHistorico = lazy(async () => ({
 // UC-FER-01 — T-FER-1 e T-FER-2
 export const PaginaFerramentas = lazy(async () => ({
   default: (await import("../ferramentas/boundary/web/PaginaFerramentas.tsx")).PaginaFerramentas,
+export const PaginaOrcamento = lazy(async () => ({
+  default: (await import("../orcamento/boundary/web/PaginaOrcamento.tsx")).PaginaOrcamento,
+}));
+
+export const PaginaMovimentacoes = lazy(async () => ({
+  default: (await import("../materiais/boundary/web/PaginaMovimentacoes.tsx")).PaginaMovimentacoes,
 }));
