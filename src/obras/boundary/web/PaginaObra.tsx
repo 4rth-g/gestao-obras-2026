@@ -124,7 +124,11 @@ export function PaginaObra() {
   );
 }
 
-/** T-OBR-4 Alteração de situação (UC-OBR-05): só as transições a partir da situação atual. */
+/**
+ * T-OBR-4 Alteração de situação (UC-OBR-05): só as transições a partir da situação atual.
+ * A obra lida ao abrir o formulário fica fixa até salvar ou recarregar: a versão enviada é a
+ * do estado que o usuário viu (RF-OBR-20), mesmo que o panorama se atualize ao fundo.
+ */
 function AlteracaoSituacao({
   obra,
   aoConcluir,
@@ -133,6 +137,8 @@ function AlteracaoSituacao({
   aoConcluir: (mensagem: string) => void;
 }) {
   const clienteQuery = useQueryClient();
+  const [obraLida, setObraLida] = useState(obra);
+  const alteradaPorOutro = obra.versao !== obraLida.versao;
   const [destino, setDestino] = useState<SituacaoObra | "">("");
   const [justificativa, setJustificativa] = useState("");
   const alteracao = useMutation({
@@ -140,7 +146,7 @@ function AlteracaoSituacao({
       enviarSituacao(obra.codigo, {
         destino: destino as SituacaoObra,
         justificativa,
-        versao: obra.versao,
+        versao: obraLida.versao,
       }),
     onSuccess: (resultado) => {
       if (resultado.tipo === "Transicionada") aoConcluir(mensagem(resultado));
@@ -163,7 +169,7 @@ function AlteracaoSituacao({
           onChange={(evento) => setDestino(evento.target.value as SituacaoObra)}
         >
           <option value="">Escolha…</option>
-          {obra.transicoes.map((situacao) => (
+          {obraLida.transicoes.map((situacao) => (
             <option key={situacao}>{situacao}</option>
           ))}
         </select>
@@ -182,6 +188,20 @@ function AlteracaoSituacao({
         <p role="alert">{mensagem(alteracao.data)}</p>
       )}
       {alteracao.isError && <p role="alert">Não foi possível gravar. Tente novamente.</p>}
+      {alteradaPorOutro && (
+        <p role="alert">
+          A obra foi alterada por outro usuário (situação atual: {obra.situacao}).{" "}
+          <button
+            type="button"
+            onClick={() => {
+              setObraLida(obra); // revalidação explícita: adota o estado novo
+              setDestino("");
+            }}
+          >
+            Recarregar a alteração
+          </button>
+        </p>
+      )}
     </form>
   );
 }
@@ -208,7 +228,7 @@ function HistoricoObra({ codigo }: { codigo: string }) {
       </thead>
       <tbody>
         {consulta.data.map((registro) => (
-          <tr key={`${registro.instante}-${registro.operacao}`}>
+          <tr key={registro.id}>
             <td>{new Date(registro.instante).toLocaleString("pt-BR")}</td>
             <td>{nomeUsuario(registro.autorId)}</td>
             <td>{registro.operacao}</td>

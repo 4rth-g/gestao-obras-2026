@@ -113,6 +113,7 @@ export class RepositorioObrasPrisma implements RepositorioObras {
       orderBy: { instante: "desc" }, // RF-OBR-42
     });
     return linhas.map((linha) => ({
+      id: linha.id,
       autorId: linha.autorId,
       operacao: linha.operacao,
       instante: linha.instante.toISOString(),

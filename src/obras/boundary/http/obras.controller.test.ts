@@ -40,4 +40,19 @@ describe("ObrasController", () => {
       ConflictException,
     );
   });
+
+  it("recusa com 409 a alteração de situação com versão antiga (RF-OBR-20, E1)", async () => {
+    const modulo = await Test.createTestingModule({
+      controllers: [ObrasController],
+      providers: [{ provide: REPOSITORIO_OBRAS, useValue: repositorioObrasEmMemoria() }],
+    }).compile();
+    const controller = modulo.get(ObrasController);
+    await controller.cadastrar(corpo, usuarioTeste);
+    const cancelar = { destino: "Cancelada", justificativa: "Falta de verba do dono", versao: 0 };
+
+    await controller.alterarSituacao("OBR-1", cancelar, usuarioTeste); // versão 0 → 1
+    await expect(
+      controller.alterarSituacao("OBR-1", cancelar, usuarioTeste),
+    ).rejects.toBeInstanceOf(ConflictException);
+  });
 });

@@ -14,7 +14,7 @@ export type OperacaoHistorico = {
 };
 
 /** Operação já gravada, com data e hora (T-OBR-6). */
-export type RegistroHistorico = OperacaoHistorico & { instante: string };
+export type RegistroHistorico = OperacaoHistorico & { id: string; instante: string };
 
 /**
  * O que o control precisa do banco (ObraRepositorio da figura 13 da P2). A implementação com

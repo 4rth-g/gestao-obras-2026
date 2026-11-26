@@ -24,7 +24,13 @@ export function repositorioObrasEmMemoria() {
         versao: 0,
       });
       vinculos.push({ codigo, usuarioId: gestorId, papel: "Gestor da obra" });
-      historico.push({ codigo, autorId: gestorId, operacao: "Cadastro da obra", instante: "" });
+      historico.push({
+        id: String(historico.length + 1),
+        codigo,
+        autorId: gestorId,
+        operacao: "Cadastro da obra",
+        instante: "",
+      });
       return codigo;
     },
     listar: async () => resumos,
@@ -56,7 +62,12 @@ export function repositorioObrasEmMemoria() {
         terminoReal,
         versao: obra.versao + 1,
       });
-      historico.push({ codigo, ...operacao, instante: new Date().toISOString() });
+      historico.push({
+        id: String(historico.length + 1),
+        codigo,
+        ...operacao,
+        instante: new Date().toISOString(),
+      });
       return true;
     },
   };
