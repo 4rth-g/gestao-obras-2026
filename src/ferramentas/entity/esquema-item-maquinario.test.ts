@@ -116,3 +116,34 @@ test("item proprio nao aceita itemPedidoId", () => {
 
   assert.equal(resultado.success, false);
 });
+
+// UC-FER-01 / RF-FER-01:
+// Impedir alteração silenciosa da diária no PostgreSQL.
+test.each([0.001, 80.999, 100_000_000_000_000])(
+  "rejeita diaria imprecisa ou fora do limite: %s",
+  (diaria) => {
+    const resultado = esquemaCadastroItemMaquinario.safeParse({
+      descricao: "Betoneira",
+      categoria: "Equipamentos",
+      tipo: "equipamento",
+      origem: "proprio",
+      identificacao: "PAT-001",
+      diaria,
+    });
+
+    expect(resultado.success).toBe(false);
+  },
+);
+
+test("aceita diaria com duas casas decimais", () => {
+  const resultado = esquemaCadastroItemMaquinario.safeParse({
+    descricao: "Betoneira",
+    categoria: "Equipamentos",
+    tipo: "equipamento",
+    origem: "proprio",
+    identificacao: "PAT-001",
+    diaria: 80.29,
+  });
+
+  expect(resultado.success).toBe(true);
+});
