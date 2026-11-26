@@ -180,10 +180,7 @@ export class RepositorioMateriaisPrisma implements RepositorioMateriais {
     return calcularSaldoDisponivel(saldoFisico, totalReservado);
   }
 
-  async gravarEntrada(
-    dados: DadosEntradaMaterial,
-    responsavelId: string,
-  ): Promise<{ id: string }> {
+  async gravarEntrada(dados: DadosEntradaMaterial, responsavelId: string): Promise<{ id: string }> {
     const db = this.prisma.executor;
 
     await db.depositoMaterial.upsert({
@@ -242,9 +239,7 @@ export class RepositorioMateriaisPrisma implements RepositorioMateriais {
       });
       const novaAtendida = Number(reserva.quantidadeAtendida) + dados.quantidade;
       const novaSituacao =
-        novaAtendida >= Number(reserva.quantidadeReservada)
-          ? "Atendida"
-          : "Parcialmente atendida";
+        novaAtendida >= Number(reserva.quantidadeReservada) ? "Atendida" : "Parcialmente atendida";
 
       await db.reserva.update({
         where: { id: dados.reservaId },

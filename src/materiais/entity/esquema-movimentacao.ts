@@ -1,11 +1,6 @@
 import { z } from "zod";
 
-export const TIPOS_MOVIMENTACAO = [
-  "Entrada",
-  "Saida",
-  "Transferencia",
-  "Ajuste",
-] as const;
+export const TIPOS_MOVIMENTACAO = ["Entrada", "Saida", "Transferencia", "Ajuste"] as const;
 export type TipoMovimentacao = (typeof TIPOS_MOVIMENTACAO)[number];
 
 export const esquemaRegistrarEntrada = z.object({
@@ -50,17 +45,13 @@ export const esquemaRegistrarTransferencia = z
     path: ["depositoDestinoId"],
   });
 
-export type DadosTransferenciaMaterial = z.infer<
-  typeof esquemaRegistrarTransferencia
->;
+export type DadosTransferenciaMaterial = z.infer<typeof esquemaRegistrarTransferencia>;
 
 export const esquemaConfirmarTransferencia = z.object({
   movimentacaoId: z.string().uuid("Identificador da transferência inválido."),
 });
 
-export type DadosConfirmarTransferencia = z.infer<
-  typeof esquemaConfirmarTransferencia
->;
+export type DadosConfirmarTransferencia = z.infer<typeof esquemaConfirmarTransferencia>;
 
 /** Regra pura (RF-MAT-03): Saldo Disponível = Saldo Físico - Reservas Ativas. */
 export function calcularSaldoDisponivel(

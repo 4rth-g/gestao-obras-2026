@@ -115,7 +115,10 @@ export class MateriaisController {
   }
 
   @Get("obras/:codigo/atividades")
-  async listarAtividades(@Param("codigo") codigo: string, @UsuarioAtual() usuario: UsuarioAutenticado) {
+  async listarAtividades(
+    @Param("codigo") codigo: string,
+    @UsuarioAtual() usuario: UsuarioAutenticado,
+  ) {
     const res = await this.planejamento.consultarPlano(usuario, codigo);
     if (res.tipo !== "PlanoDisponibilizado") return [];
     return extrairAtividadesDoPlano(res.plano);

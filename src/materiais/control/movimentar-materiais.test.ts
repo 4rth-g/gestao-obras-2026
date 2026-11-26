@@ -1,9 +1,6 @@
 import { describe, expect, it } from "@jest/globals";
 import type { UsuarioAutenticado } from "../../compartilhado/usuario.ts";
-import type {
-  ConsultaObrasPlanejamento,
-  ContextoObraPlanejamento,
-} from "../../obras/api.ts";
+import type { ConsultaObrasPlanejamento, ContextoObraPlanejamento } from "../../obras/api.ts";
 import { calcularSaldoDisponivel } from "../entity/esquema-movimentacao.ts";
 import type { ConsultaPlanejamento } from "./fonte-planejamento.ts";
 import type {
@@ -248,13 +245,18 @@ describe("UC-MAT-01 e UC-MAT-02: Movimentações de materiais", () => {
   it("efetiva transferência no destino somente após confirmação de recebimento (RF-MAT-08)", async () => {
     const repo = criarRepoFake(50, 0);
 
-    const envio = await registrarTransferenciaMaterial(repo, criarContextoObra(), usuarioAlmoxarife, {
-      obraCodigo: "OBR-0001",
-      depositoOrigemId: DEP_1,
-      depositoDestinoId: DEP_2,
-      materialId: MAT_1,
-      quantidade: 20,
-    });
+    const envio = await registrarTransferenciaMaterial(
+      repo,
+      criarContextoObra(),
+      usuarioAlmoxarife,
+      {
+        obraCodigo: "OBR-0001",
+        depositoOrigemId: DEP_1,
+        depositoDestinoId: DEP_2,
+        materialId: MAT_1,
+        quantidade: 20,
+      },
+    );
     expect(envio).toEqual({ tipo: "Registrada", id: MOV_1 });
     expect(repo.saldoFisico).toBe(30);
     expect(repo.saldoDestino).toBe(0);
@@ -269,4 +271,4 @@ describe("UC-MAT-01 e UC-MAT-02: Movimentações de materiais", () => {
     expect(conf).toEqual({ tipo: "Confirmada", id: MOV_1 });
     expect(repo.saldoDestino).toBe(20);
   });
-}); 
+});

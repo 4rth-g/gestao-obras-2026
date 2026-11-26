@@ -30,8 +30,7 @@ function podeMovimentarNaObra(contexto: {
   if (!contexto.usuario.ativo) return false;
   if (contexto.usuario.administrador) return true;
   return (
-    contexto.papeis.includes("Gestor da obra") ||
-    contexto.papeis.includes("Integrante da equipe")
+    contexto.papeis.includes("Gestor da obra") || contexto.papeis.includes("Integrante da equipe")
   );
 }
 
@@ -41,9 +40,7 @@ function atividadeExisteNoPlano(plano: unknown, atividadeId: string): boolean {
   if (Array.isArray(obj.atividades)) {
     const achou = obj.atividades.some(
       (a) =>
-        typeof a === "object" &&
-        a !== null &&
-        (a as Record<string, unknown>).id === atividadeId,
+        typeof a === "object" && a !== null && (a as Record<string, unknown>).id === atividadeId,
     );
     if (achou) return true;
   }
@@ -125,8 +122,7 @@ export async function registrarSaidaMaterial(
     return { tipo: "CamposInvalidos", erros: paraErrosDeCampo(validacao.error) };
   }
   const dados = validacao.data;
-  const reservaId =
-    dados.reservaId && dados.reservaId.length > 0 ? dados.reservaId : undefined;
+  const reservaId = dados.reservaId && dados.reservaId.length > 0 ? dados.reservaId : undefined;
 
   try {
     return await repo.transacionar(async () => {

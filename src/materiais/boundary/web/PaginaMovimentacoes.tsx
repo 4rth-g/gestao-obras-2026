@@ -311,8 +311,8 @@ export function PaginaMovimentacoes() {
           <ul>
             {pendentes.data?.map((t) => (
               <li key={t.id}>
-                {t.materialDescricao} ({t.quantidade} {t.unidadeEstoque}): {t.depositoOrigemNome}{" "}
-                → {t.depositoDestinoNome}{" "}
+                {t.materialDescricao} ({t.quantidade} {t.unidadeEstoque}): {t.depositoOrigemNome} →{" "}
+                {t.depositoDestinoNome}{" "}
                 <button type="button" onClick={() => void confirmar(t.id)}>
                   Confirmar recebimento
                 </button>

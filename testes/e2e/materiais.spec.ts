@@ -31,12 +31,13 @@ test("UC-MAT-01 e UC-MAT-02: tela de movimentações carrega com formulários ac
     page.getByRole("heading", { name: "Materiais e Estoque — Movimentações", level: 1 }),
   ).toBeVisible();
 
-const seletorObra = page.getByLabel("Obra");
+  const seletorObra = page.getByLabel("Obra");
   const codigoObra = await seletorObra
     .locator("option")
     .filter({ hasText: nomeObra })
     .getAttribute("value");
-  await seletorObra.selectOption(codigoObra ?? "");  await expect(
+  await seletorObra.selectOption(codigoObra ?? "");
+  await expect(
     page.getByRole("heading", { name: "Registrar Saída para Atividade (T-MAT-3)", level: 2 }),
   ).toBeVisible();
   await expect(page.getByLabel("Atividade vinculada")).toBeVisible();
