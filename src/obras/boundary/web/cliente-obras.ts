@@ -169,3 +169,18 @@ export async function enviarProprietario(dados: {
   if (resposta.status === 401) return { tipo: "SemPermissao" };
   return (await resposta.json()) as ResultadoCadastroProprietario;
 }
+
+/** UC-OBR-04: envia os dados gerais com a versão lida (RF-OBR-20). */
+export async function enviarDadosGerais(
+  codigo: string,
+  dados: DadosCadastroObra,
+  versao: number,
+): Promise<ResultadoDadosGerais> {
+  const resposta = await requisitar(`${caminhoObra(codigo)}/dados-gerais`, {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ ...dados, versao }),
+  });
+  if (resposta.status === 401) return { tipo: "SemPermissao" };
+  return (await resposta.json()) as ResultadoDadosGerais;
+}

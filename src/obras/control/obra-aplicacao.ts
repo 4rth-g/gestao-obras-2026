@@ -1,9 +1,10 @@
-import { falha } from "../../compartilhado/resultado.ts";
+import type { ErrosDeCampo } from "../../compartilhado/erros-de-campo.ts";
+import { camposInvalidos, falha } from "../../compartilhado/resultado.ts";
 import type { UsuarioAutenticado } from "../../compartilhado/usuario.ts";
 import type { ResultadoTransicao } from "../entity/obra.ts";
 import { pode } from "../entity/permissoes-obra.ts";
 import { transicoesPossiveis, type SituacaoObra } from "../entity/situacao-obra.ts";
-import type { PanoramaObra, ResumoObra } from "../entity/esquema-obra.ts";
+import { esquemaCadastroObra, type PanoramaObra, type ResumoObra } from "../entity/esquema-obra.ts";
 import { indicadoresVisiveis, type IndicadorObra } from "../entity/indicadores-obra.ts";
 import type { PapelObra } from "../entity/papel-obra.ts";
 import { situacaoEncerrada } from "../entity/situacao-obra.ts";
@@ -72,6 +73,10 @@ export type ResultadoVinculos =
 /** Resultados das alterações de dados gerais da obra (UC-OBR-04). */
 export type ResultadoDadosGerais =
   | { tipo: "DadosAlterados" }
+  | { tipo: "SemAlteracao" }
+  | { tipo: "CamposInvalidos"; erros: ErrosDeCampo } // RF-OBR-03
+  | { tipo: "NomeEmUso"; nome: string } // RF-OBR-04
+  | { tipo: "ProprietarioNaoEncontrado" }
   | { tipo: "RetiradaNaoPermitida" } // RF-OBR-18
   | { tipo: "ProfissionalNaoEncontrado" }
   | { tipo: "ObraNaoEncontrada" }
@@ -79,6 +84,23 @@ export type ResultadoDadosGerais =
   | { tipo: "ObraEncerrada" } // RF-OBR-26
   | { tipo: "Conflito" } // RF-OBR-20
   | { tipo: "FalhaAoGravar" };
+
+/** Campos dos dados gerais e o rótulo gravado no histórico (tabela de campos da ERS). */
+const CAMPOS_DADOS_GERAIS = [
+  ["nome", "Nome"],
+  ["tipo", "Tipo de obra"],
+  ["cidade", "Cidade"],
+  ["uf", "UF"],
+  ["inicioPrevisto", "Início previsto"],
+  ["terminoPrevisto", "Término previsto"],
+  ["descricao", "Descrição"],
+  ["logradouro", "Logradouro"],
+  ["numero", "Número"],
+  ["complemento", "Complemento"],
+  ["bairro", "Bairro"],
+  ["cep", "CEP"],
+  ["proprietarioId", "Proprietário"], // RF-OBR-41: só a referência
+] as const;
 
 const dataDeHoje = () => new Date().toISOString().slice(0, 10);
 
@@ -154,12 +176,17 @@ export class ObraAplicacao {
       [...usuarios].map(([id, encontrado]) => [id, encontrado.nome]),
     );
     // RF-OBR-41: o histórico guarda só a referência ao Profissional técnico; o nome vem do cadastro
-    const tecnicos = registros
-      .filter((registro) => registro.atributos?.campo === "Responsável técnico")
-      .flatMap((registro) => [registro.atributos?.valorAnterior, registro.atributos?.valorNovo]);
-    for (const id of new Set(tecnicos)) {
+    const referencias = (campo: string) =>
+      registros
+        .filter((registro) => registro.atributos?.campo === campo)
+        .flatMap((registro) => [registro.atributos?.valorAnterior, registro.atributos?.valorNovo]);
+    for (const id of new Set(referencias("Responsável técnico"))) {
       const profissional = id ? await this.obras.obterProfissional(id) : undefined;
       if (profissional) nomes[profissional.id] = profissional.nome;
+    }
+    for (const id of new Set(referencias("Proprietário"))) {
+      const proprietario = id ? await this.obras.obterProprietario(id) : undefined;
+      if (proprietario) nomes[proprietario.id] = proprietario.nome;
     }
     return { tipo: "Historico", registros, nomes };
   }
@@ -302,6 +329,64 @@ export class ObraAplicacao {
         atributos: { gestorAnterior: preparo.gestorId, gestorNovo: novoGestorId },
       },
     );
+  }
+
+  /** UC-OBR-04 Alterar dados gerais (RF-OBR-03, 04, 17, 20, 26, 40, 41). */
+  async alterarDadosGerais(
+    usuario: UsuarioAutenticado,
+    codigo: string,
+    entrada: unknown,
+    versao: number,
+  ): Promise<ResultadoDadosGerais> {
+    const atual = await this.obras.obterPanorama(codigo);
+    if (!atual) return falha("ObraNaoEncontrada");
+    const acesso = await this.acesso(usuario, codigo, "escrita");
+    if (acesso === "DiretorioIndisponivel") return falha("FalhaAoGravar");
+    if (!pode(acesso.usuario, "Alterar dados e situação", acesso.papeis))
+      return falha("SemPermissao");
+    if (situacaoEncerrada(atual.situacao)) return falha("ObraEncerrada");
+    if (atual.versao !== versao) return falha("Conflito");
+
+    const validacao = esquemaCadastroObra.safeParse(entrada);
+    if (!validacao.success) return camposInvalidos(validacao.error);
+    const dados = validacao.data;
+    if (await this.obras.existeAtivaComNome(dados.nome, codigo)) {
+      return { tipo: "NomeEmUso", nome: dados.nome };
+    }
+    if (!(await this.obras.obterProprietario(dados.proprietarioId))) {
+      return falha("ProprietarioNaoEncontrado");
+    }
+
+    // Uma linha de histórico por campo alterado: campo, valor anterior e valor novo.
+    const anteriores: Record<string, string | undefined> = {
+      nome: atual.nome,
+      tipo: atual.tipo,
+      cidade: atual.cidade,
+      uf: atual.uf,
+      inicioPrevisto: atual.inicioPrevisto,
+      terminoPrevisto: atual.terminoPrevisto,
+      descricao: atual.descricao,
+      ...atual.endereco,
+      proprietarioId: atual.proprietario?.id,
+    };
+    const operacoes = CAMPOS_DADOS_GERAIS.filter(
+      ([campo]) => (anteriores[campo] || null) !== (dados[campo] || null), // vazio = sem valor
+    ).map(([campo, rotulo]) => ({
+      autorId: usuario.id,
+      operacao: "Alteração de dados gerais",
+      atributos: {
+        campo: rotulo,
+        valorAnterior: anteriores[campo] || null,
+        valorNovo: dados[campo] || null,
+      },
+    }));
+    if (operacoes.length === 0) return falha("SemAlteracao");
+    try {
+      const gravou = await this.obras.salvarDadosGerais(codigo, versao, dados, operacoes);
+      return gravou ? { tipo: "DadosAlterados" } : falha("Conflito");
+    } catch {
+      return falha("FalhaAoGravar");
+    }
   }
 
   /** UC-OBR-04: associa, substitui ou retira o responsável técnico (RF-OBR-09, 18, 41). */

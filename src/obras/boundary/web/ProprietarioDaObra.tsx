@@ -8,17 +8,22 @@ import { buscarProprietarioPorDocumento, enviarProprietario } from "./cliente-ob
  * UC-OBR-01, passo 2: busca o Proprietário pelo documento completo (RF-OBR-07); se não houver,
  * cadastra com o documento informado (A1, RF-OBR-08). Avisa a escolha por aoEscolher.
  */
-export function ProprietarioDaObra({ aoEscolher }: { aoEscolher: (id: string) => void }) {
+export function ProprietarioDaObra({
+  atual,
+  aoEscolher,
+}: {
+  atual?: Pick<Proprietario, "nome"> & { documento?: string };
+  aoEscolher: (id: string) => void;
+}) {
   const [documento, setDocumento] = useState("");
   const [tipoPessoa, setTipoPessoa] = useState<(typeof TIPOS_PESSOA)[number]>("Física");
   const [nome, setNome] = useState("");
-  const [escolhido, setEscolhido] = useState<Pick<Proprietario, "nome" | "documento"> | null>(null);
-  const busca = useMutation({
-    mutationFn: () => buscarProprietarioPorDocumento(documento),
-    onSuccess: (encontrado) => {
-      if (encontrado) escolher(encontrado.id, encontrado);
-    },
-  });
+  const [escolhido, setEscolhido] = useState<
+    (Pick<Proprietario, "nome"> & { documento?: string }) | null
+  >(atual ?? null);
+  // Proprietário que estava escolhido antes de "Trocar", para poder desistir da troca.
+  const [anterior, setAnterior] = useState<typeof escolhido>(null);
+  const busca = useMutation({ mutationFn: () => buscarProprietarioPorDocumento(documento) });
   const cadastro = useMutation({
     mutationFn: () => enviarProprietario({ tipoPessoa, nome, documento }),
     onSuccess: (resultado) => {
@@ -36,8 +41,15 @@ export function ProprietarioDaObra({ aoEscolher }: { aoEscolher: (id: string) =>
   if (escolhido) {
     return (
       <p>
-        Proprietário: <strong>{escolhido.nome}</strong> ({formatarDocumento(escolhido.documento)}){" "}
-        <button type="button" onClick={() => setEscolhido(null)}>
+        Proprietário: <strong>{escolhido.nome}</strong>
+        {escolhido.documento && ` (${formatarDocumento(escolhido.documento)})`}{" "}
+        <button
+          type="button"
+          onClick={() => {
+            setAnterior(escolhido);
+            setEscolhido(null);
+          }}
+        >
           Trocar
         </button>
       </p>
@@ -54,6 +66,21 @@ export function ProprietarioDaObra({ aoEscolher }: { aoEscolher: (id: string) =>
       <button type="button" onClick={() => busca.mutate()} disabled={!documento.trim()}>
         Buscar proprietário
       </button>
+
+      {anterior && (
+        <button type="button" onClick={() => setEscolhido(anterior)}>
+          Manter o atual ({anterior.nome})
+        </button>
+      )}
+
+      {busca.data && (
+        <p>
+          Encontrado: <strong>{busca.data.nome}</strong> ({formatarDocumento(busca.data.documento)}){" "}
+          <button type="button" onClick={() => busca.data && escolher(busca.data.id, busca.data)}>
+            Usar este proprietário
+          </button>
+        </p>
+      )}
 
       {busca.isSuccess && !busca.data && (
         <>

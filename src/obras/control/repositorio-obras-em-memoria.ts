@@ -6,6 +6,7 @@ import type {
 } from "../entity/esquema-obra.ts";
 import { Obra, type EstadoObra } from "../entity/obra.ts";
 import type { PapelObra } from "../entity/papel-obra.ts";
+import { normalizarNome } from "../../compartilhado/texto.ts";
 import type { DiretorioUsuarios, UsuarioDiretorio } from "./diretorio-usuarios.ts";
 import type { RegistroHistorico, RepositorioObras } from "./repositorio-obras.ts";
 
@@ -22,7 +23,13 @@ export function repositorioObrasEmMemoria() {
   const cadastros = new Map<string, DadosCadastroObra>();
 
   const repositorio: RepositorioObras = {
-    existeAtivaComNome: async (nome) => resumos.some((obra) => obra.nome === nome),
+    existeAtivaComNome: async (nome, excetoCodigo) =>
+      resumos.some(
+        (obra) =>
+          obra.codigo !== excetoCodigo &&
+          !["Concluída", "Cancelada"].includes(estados.get(obra.codigo)?.situacao ?? "") &&
+          normalizarNome(obra.nome) === normalizarNome(nome),
+      ),
     cadastrar: async (dados, gestorId) => {
       const codigo = `OBR-${resumos.length + 1}`;
       resumos.push({ ...dados, codigo, situacao: "Em planejamento", gestorId });
@@ -76,6 +83,18 @@ export function repositorioObrasEmMemoria() {
         .filter((vinculo) => vinculo.codigo === codigo && vinculo.usuarioId === usuarioId)
         .filter((vinculo) => !vinculo.revogado)
         .map((vinculo) => vinculo.papel),
+    salvarDadosGerais: async (codigo, versao, dados, operacoes) => {
+      const estado = estados.get(codigo);
+      if (estado?.versao !== versao) return false;
+      estados.set(codigo, { ...estado, versao: versao + 1 });
+      const indice = resumos.findIndex((obra) => obra.codigo === codigo);
+      resumos[indice] = { ...resumos[indice]!, ...dados };
+      cadastros.set(codigo, dados);
+      for (const operacao of operacoes) {
+        historico.push({ id: String(historico.length + 1), codigo, ...operacao, instante: "" });
+      }
+      return true;
+    },
     listarVinculos: async (codigo) =>
       vinculos.flatMap(({ codigo: obraCodigo, usuarioId, papel, revogado }, indice) =>
         obraCodigo === codigo && !revogado ? [{ id: String(indice), usuarioId, papel }] : [],

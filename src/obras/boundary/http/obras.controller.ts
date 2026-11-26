@@ -30,6 +30,7 @@ import {
 import { REPOSITORIO_OBRAS, type RepositorioObras } from "../../control/repositorio-obras.ts";
 import {
   esquemaAlterarSituacao,
+  esquemaCadastroObra,
   esquemaDesignarGestor,
   esquemaObra,
   esquemaResponsavelTecnico,
@@ -137,6 +138,20 @@ export class ObrasController {
 
   // UC-OBR-04 Alterar dados gerais: responsável técnico
 
+  @Put(":codigo/dados-gerais")
+  @ApiBody({ schema: z.toJSONSchema(esquemaCadastroObra, { io: "input" }) as object })
+  async alterarDadosGerais(
+    @Param("codigo") codigo: string,
+    @Body() corpo: unknown,
+    @UsuarioAtual() usuario: UsuarioAutenticado,
+  ) {
+    const versao = esquemaVersao.safeParse(corpo);
+    if (!versao.success) throw new BadRequestException(camposInvalidos(versao.error));
+    return responderDadosGerais(
+      await this.aplicacao.alterarDadosGerais(usuario, codigo, corpo, versao.data.versao),
+    );
+  }
+
   @Put(":codigo/responsavel-tecnico")
   @ApiBody({ schema: z.toJSONSchema(esquemaResponsavelTecnico, { io: "input" }) as object })
   async definirResponsavelTecnico(
@@ -222,9 +237,15 @@ export class ObrasController {
 function responderDadosGerais(resultado: ResultadoDadosGerais) {
   switch (resultado.tipo) {
     case "DadosAlterados":
+    case "SemAlteracao":
       return resultado;
+    case "CamposInvalidos":
+      throw new BadRequestException(resultado);
+    case "NomeEmUso":
+      throw new ConflictException(resultado);
     case "ObraNaoEncontrada":
     case "ProfissionalNaoEncontrado":
+    case "ProprietarioNaoEncontrado":
       throw new NotFoundException(resultado);
     case "SemPermissao":
       throw new ForbiddenException(resultado);

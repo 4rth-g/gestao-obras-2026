@@ -6,6 +6,7 @@ import type { SituacaoObra } from "../../entity/situacao-obra.ts";
 import { buscarHistorico, buscarPanorama, enviarSituacao } from "./cliente-obras.ts";
 import { formatarCep, formatarDocumento } from "../../entity/documento.ts";
 import { useNomeUsuario } from "./nome-usuario.ts";
+import { AlteracaoDadosGerais } from "./AlteracaoDadosGerais.tsx";
 import { ResponsavelTecnico } from "./ResponsavelTecnico.tsx";
 import { VinculosObra } from "./VinculosObra.tsx";
 import "./obras.css";
@@ -63,7 +64,7 @@ export function PaginaObra() {
     queryFn: () => buscarPanorama(codigo),
   });
   const [telaAberta, setTelaAberta] = useState<
-    "situacao" | "historico" | "vinculos" | "tecnico" | null
+    "dados" | "situacao" | "historico" | "vinculos" | "tecnico" | null
   >(null);
   const [aviso, setAviso] = useState<string | null>(null);
 
@@ -91,6 +92,11 @@ export function PaginaObra() {
         {obra.transicoes.length > 0 && (
           <button type="button" onClick={() => setTelaAberta("situacao")}>
             Alterar situação
+          </button>
+        )}
+        {obra.podeAlterarDados && obra.transicoes.length > 0 && (
+          <button type="button" onClick={() => setTelaAberta("dados")}>
+            Alterar dados gerais
           </button>
         )}
         {obra.podeAlterarDados && obra.transicoes.length > 0 && (
@@ -160,6 +166,15 @@ export function PaginaObra() {
       {telaAberta === "historico" && <HistoricoObra codigo={obra.codigo} />}
       {telaAberta === "vinculos" && <VinculosObra obra={obra} />}
       {telaAberta === "tecnico" && <ResponsavelTecnico obra={obra} />}
+      {telaAberta === "dados" && (
+        <AlteracaoDadosGerais
+          obra={obra}
+          aoConcluir={(texto) => {
+            setAviso(texto);
+            setTelaAberta(null);
+          }}
+        />
+      )}
     </section>
   );
 }

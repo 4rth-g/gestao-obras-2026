@@ -36,7 +36,8 @@ export type AlteracaoVinculos =
  * SQL fica em infra/; nos testes, usa-se uma versão em memória.
  */
 export interface RepositorioObras {
-  existeAtivaComNome(nome: string): Promise<boolean>;
+  /** Nome igual ao de outra obra não encerrada, sem diferenciar maiúsculas e acentos (RF-OBR-04). */
+  existeAtivaComNome(nome: string, excetoCodigo?: string): Promise<boolean>;
   cadastrar(dados: DadosCadastroObra, gestorId: string): Promise<string>;
   listar(usuario: UsuarioAutenticado): Promise<ResumoObra[]>;
   obterPanorama(codigo: string): Promise<PanoramaObra | undefined>;
@@ -47,6 +48,13 @@ export interface RepositorioObras {
   papeisDoUsuario(codigo: string, usuarioId: string): Promise<PapelObra[]>;
   /** Grava a obra e a operação no histórico; devolve false se a versão mudou (RF-OBR-20). */
   salvar(obra: Obra, operacao: OperacaoHistorico): Promise<boolean>;
+  /** Grava os dados gerais e uma linha de histórico por campo alterado; false se a versão mudou. */
+  salvarDadosGerais(
+    codigo: string,
+    versao: number,
+    dados: DadosCadastroObra,
+    operacoes: OperacaoHistorico[],
+  ): Promise<boolean>;
   /** Vínculos vigentes (não revogados) da obra. */
   listarVinculos(codigo: string): Promise<VinculoObra[]>;
   /** Aplica a alteração, avança a versão e grava o histórico; false se a versão mudou. */

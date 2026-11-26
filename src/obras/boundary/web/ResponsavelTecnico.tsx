@@ -1,26 +1,15 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ResultadoCadastroProfissional } from "../../control/manter-profissionais.ts";
-import type { ConsultaPanorama, ResultadoDadosGerais } from "../../control/obra-aplicacao.ts";
+import type { ConsultaPanorama } from "../../control/obra-aplicacao.ts";
 import { CONSELHOS, UFS, type DadosProfissionalTecnico } from "../../entity/esquema-obra.ts";
 import {
   buscarProfissionais,
   enviarProfissional,
   enviarResponsavelTecnico,
 } from "./cliente-obras.ts";
+import { MENSAGENS_DADOS_GERAIS } from "./mensagens-dados-gerais.ts";
 import { useVersaoLida } from "./versao-lida.ts";
-
-const MENSAGENS_DADOS_GERAIS: Record<ResultadoDadosGerais["tipo"], string> = {
-  DadosAlterados: "Responsável técnico atualizado",
-  RetiradaNaoPermitida:
-    "Em obra Em execução ou Paralisada o responsável técnico só pode ser substituído",
-  ProfissionalNaoEncontrado: "Profissional técnico não encontrado",
-  ObraNaoEncontrada: "Obra não encontrada",
-  SemPermissao: "Você não tem permissão para alterar esta obra",
-  ObraEncerrada: "Obra encerrada: os dados não podem ser alterados",
-  Conflito: "A obra foi alterada por outro usuário; recarregue o panorama",
-  FalhaAoGravar: "Não foi possível gravar. Tente novamente.",
-};
 
 const MENSAGENS_CADASTRO: Record<ResultadoCadastroProfissional["tipo"], string> = {
   ProfissionalCadastrado: "Profissional técnico cadastrado; busque-o para associar",

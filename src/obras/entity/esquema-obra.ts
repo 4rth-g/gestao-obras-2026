@@ -45,6 +45,9 @@ export const UFS = [
   "TO",
 ] as const;
 
+/** Campo opcional deixado em branco é gravado sem valor, e não como texto vazio. */
+const semValorSeVazio = (texto: string) => texto || undefined;
+
 /** Dados gerais da obra (UC-OBR-01 e UC-OBR-04). */
 const camposObra = z.object({
   nome: z
@@ -57,7 +60,12 @@ const camposObra = z.object({
   uf: z.enum(UFS, "Escolha a UF"),
   inicioPrevisto: z.iso.date("Data inválida"),
   terminoPrevisto: z.iso.date("Data inválida"),
-  descricao: z.string().max(2000, "Máximo de 2.000 caracteres").optional(),
+  descricao: z
+    .string()
+    .trim()
+    .max(2000, "Máximo de 2.000 caracteres")
+    .transform(semValorSeVazio)
+    .optional(),
 });
 
 const datasEmOrdem = (dados: { inicioPrevisto: string; terminoPrevisto: string }) =>
@@ -82,7 +90,12 @@ const camposEndereco = {
     .trim()
     .min(1, "Obrigatório (ou S/N)")
     .max(10, "Máximo de 10 caracteres"),
-  complemento: z.string().trim().max(60, "Máximo de 60 caracteres").optional(),
+  complemento: z
+    .string()
+    .trim()
+    .max(60, "Máximo de 60 caracteres")
+    .transform(semValorSeVazio)
+    .optional(),
   bairro: z.string("Obrigatório").trim().min(1, "Obrigatório").max(60, "Máximo de 60 caracteres"),
   cep: z
     .string("Obrigatório")

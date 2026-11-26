@@ -22,6 +22,7 @@ import type {
 import type { UsuarioAutenticado } from "../../compartilhado/usuario.ts";
 import type { SituacaoObra } from "../entity/situacao-obra.ts";
 import { CodigoObra } from "../entity/codigo-obra.ts";
+import { normalizarNome } from "../../compartilhado/texto.ts";
 
 /** "2027-01-10" ↔ Date (campos @db.Date não têm hora; usa-se UTC para não mudar de dia). */
 const paraData = (iso: string) => new Date(`${iso}T00:00:00Z`);
@@ -59,8 +60,12 @@ function paraResumo(linha: {
 export class RepositorioObrasPrisma implements RepositorioObras {
   constructor(private readonly prisma: PrismaService) {}
 
-  async existeAtivaComNome(nome: string): Promise<boolean> {
-    return (await this.prisma.cliente.obra.count({ where: { nome } })) > 0;
+  async existeAtivaComNome(nome: string, excetoCodigo?: string): Promise<boolean> {
+    const ativas = await this.prisma.cliente.obra.findMany({
+      where: { situacao: { notIn: ["Concluída", "Cancelada"] }, codigo: { not: excetoCodigo } },
+      select: { nome: true },
+    });
+    return ativas.some((obra) => normalizarNome(obra.nome) === normalizarNome(nome));
   }
 
   async cadastrar(dados: DadosCadastroObra, gestorId: string): Promise<string> {
@@ -188,6 +193,32 @@ export class RepositorioObrasPrisma implements RepositorioObras {
       });
       if (count === 0) return false;
       await tx.historicoObra.create({ data: { obraCodigo: obra.codigo, ...operacao } });
+      return true;
+    });
+  }
+
+  async salvarDadosGerais(
+    codigo: string,
+    versao: number,
+    dados: DadosCadastroObra,
+    operacoes: OperacaoHistorico[],
+  ): Promise<boolean> {
+    return this.prisma.cliente.$transaction(async (tx) => {
+      const { count } = await tx.obra.updateMany({
+        where: { codigo, versao }, // RF-OBR-20
+        data: {
+          ...dados,
+          inicioPrevisto: paraData(dados.inicioPrevisto),
+          terminoPrevisto: paraData(dados.terminoPrevisto),
+          descricao: dados.descricao ?? null,
+          complemento: dados.complemento ?? null,
+          versao: { increment: 1 },
+        },
+      });
+      if (count === 0) return false;
+      await tx.historicoObra.createMany({
+        data: operacoes.map((operacao) => ({ obraCodigo: codigo, ...operacao })),
+      });
       return true;
     });
   }
