@@ -7,11 +7,16 @@ export type ResultadoTransicao =
   | { tipo: "SemResponsavelTecnico" } // A1, RF-OBR-22
   | { tipo: "JustificativaCurta" }; // A2, RF-OBR-23
 
-/** Estado da obra lido do banco. Só situação e datas reais mudam, e só por transicionar. */
+/** Resultados de Obra.definirResponsavelTecnico (UC-OBR-04). */
+export type ResultadoResponsavelTecnico =
+  | { tipo: "ResponsavelDefinido"; anterior: string | null; novo: string | null }
+  | { tipo: "RetiradaNaoPermitida" }; // RF-OBR-18
+
+/** Estado da obra lido do banco. Só muda pelos métodos da classe Obra. */
 export type EstadoObra = {
   readonly codigo: string;
   situacao: SituacaoObra;
-  readonly tecnicoId: string | null;
+  tecnicoId: string | null; // Profissional técnico responsável (RF-OBR-09)
   inicioReal: string | null; // data ISO (AAAA-MM-DD)
   terminoReal: string | null;
   /** Versão lida do banco; a gravação recusa se outro usuário alterou antes (RF-OBR-20). */
@@ -24,6 +29,18 @@ export class Obra {
 
   constructor(estado: EstadoObra) {
     this.estado = { ...estado }; // cópia: quem criou a Obra não altera o estado por fora
+  }
+
+  /**
+   * Associa, substitui ou retira o responsável técnico. Em obra Em execução ou Paralisada ele
+   * só pode ser substituído, nunca retirado (RF-OBR-18).
+   */
+  definirResponsavelTecnico(profissionalId: string | null): ResultadoResponsavelTecnico {
+    const emAndamento = ["Em execução", "Paralisada"].includes(this.estado.situacao);
+    if (profissionalId === null && emAndamento) return { tipo: "RetiradaNaoPermitida" };
+    const anterior = this.estado.tecnicoId;
+    this.estado.tecnicoId = profissionalId;
+    return { tipo: "ResponsavelDefinido", anterior, novo: profissionalId };
   }
 
   /**

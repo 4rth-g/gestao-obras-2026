@@ -26,6 +26,7 @@ model Obra {
   historicoPlano              HistoricoPlano[]
   criadaEm                    DateTime                     @default(now()) @map("criada_em") @db.Timestamptz
   historico                   HistoricoObra[]
+  tecnico                     ProfissionalTecnico?         @relation(fields: [tecnicoId], references: [id], onDelete: Restrict)
 
   @@map("obra")
 }
@@ -61,4 +62,27 @@ model HistoricoObra {
 
   @@index([obraCodigo, instante])
   @@map("historico_obra")
+}
+
+// Profissional técnico (RF-OBR-09, 10). A identidade (nome e registro) fica em tabela 1 para 1,
+// como na P2 (DA-05), para poder ser anonimizada sem perder a referência no histórico (RNF-OBR-03).
+model ProfissionalTecnico {
+  id         String                         @id @default(uuid()) @db.Uuid
+  criadoEm   DateTime                       @default(now()) @map("criado_em") @db.Timestamptz
+  identidade ProfissionalTecnicoIdentidade?
+  obras      Obra[]
+
+  @@map("profissional_tecnico")
+}
+
+model ProfissionalTecnicoIdentidade {
+  profissionalId String              @id @map("profissional_id") @db.Uuid
+  nome           String              @db.VarChar(150)
+  conselho       String              @db.VarChar(4)
+  uf             String              @db.Char(2)
+  registro       String              @db.VarChar(20)
+  profissional   ProfissionalTecnico @relation(fields: [profissionalId], references: [id], onDelete: Cascade)
+
+  @@unique([conselho, uf, registro]) // combinação única e imutável (RF-OBR-10)
+  @@map("profissional_tecnico_identidade")
 }

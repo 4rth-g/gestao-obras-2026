@@ -65,6 +65,23 @@ export const esquemaObra = z
 
 export type DadosObra = z.infer<typeof esquemaObra>;
 
+/** Conselhos de classe do Profissional técnico (glossário da ERS). */
+export const CONSELHOS = ["CREA", "CAU"] as const;
+
+/** Campos do Profissional técnico (tabela de campos da ERS; RF-OBR-10). */
+export const esquemaProfissionalTecnico = z.object({
+  nome: z
+    .string("Obrigatório")
+    .trim()
+    .min(3, "Mínimo de 3 caracteres")
+    .max(150, "Máximo de 150 caracteres"),
+  conselho: z.enum(CONSELHOS, "Escolha o conselho"),
+  uf: z.enum(UFS, "Escolha a UF"),
+  registro: z.string("Obrigatório").trim().min(1, "Obrigatório").max(20, "Máximo de 20 caracteres"),
+});
+export type DadosProfissionalTecnico = z.infer<typeof esquemaProfissionalTecnico>;
+export type ProfissionalTecnico = DadosProfissionalTecnico & { id: string };
+
 export type ResumoObra = DadosObra & {
   readonly codigo: string;
   readonly situacao: SituacaoObra;
@@ -74,6 +91,7 @@ export type ResumoObra = DadosObra & {
 /** Panorama da obra (T-OBR-3, RF-OBR-38): dados gerais, situação e datas previstas e reais. */
 export type PanoramaObra = ResumoObra & {
   readonly tecnicoId: string | null;
+  readonly tecnicoNome: string | null;
   readonly inicioReal: string | null;
   readonly terminoReal: string | null;
   readonly versao: number;
@@ -94,6 +112,10 @@ export const esquemaVincular = z.object({
   versao: z.number().int(),
 });
 export const esquemaVersao = z.object({ versao: z.number().int() });
+/** Responsável técnico da obra (UC-OBR-04): null retira o atual. */
+export const esquemaResponsavelTecnico = esquemaVersao.extend({
+  profissionalId: z.string().min(1).nullable(),
+});
 export const esquemaDesignarGestor = esquemaVersao.extend({
   usuarioId: z.string().min(1, "Escolha o gestor"),
 });

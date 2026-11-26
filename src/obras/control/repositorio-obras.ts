@@ -1,4 +1,10 @@
-import type { DadosObra, PanoramaObra, ResumoObra } from "../entity/esquema-obra.ts";
+import type {
+  DadosObra,
+  DadosProfissionalTecnico,
+  PanoramaObra,
+  ProfissionalTecnico,
+  ResumoObra,
+} from "../entity/esquema-obra.ts";
 import type { Obra } from "../entity/obra.ts";
 import type { PapelObra } from "../entity/papel-obra.ts";
 import type { VinculoObra } from "../entity/vinculo-obra.ts";
@@ -48,4 +54,9 @@ export interface RepositorioObras {
     alteracao: AlteracaoVinculos,
     operacao: OperacaoHistorico,
   ): Promise<boolean>;
+  /** Profissionais técnicos por parte do nome ou do número de registro (RF-OBR-09). */
+  buscarProfissionais(texto: string): Promise<ProfissionalTecnico[]>;
+  obterProfissional(id: string): Promise<ProfissionalTecnico | undefined>;
+  /** Devolve o id, ou undefined se a combinação conselho, UF e registro já existe (RF-OBR-10). */
+  cadastrarProfissional(dados: DadosProfissionalTecnico): Promise<string | undefined>;
 }

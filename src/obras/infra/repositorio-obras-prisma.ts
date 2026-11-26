@@ -9,7 +9,14 @@ import type {
 import { Obra } from "../entity/obra.ts";
 import { papelObraValido, type PapelObra } from "../entity/papel-obra.ts";
 import type { VinculoObra } from "../entity/vinculo-obra.ts";
-import type { DadosObra, PanoramaObra, ResumoObra, TipoObra } from "../entity/esquema-obra.ts";
+import type {
+  DadosObra,
+  DadosProfissionalTecnico,
+  PanoramaObra,
+  ProfissionalTecnico,
+  ResumoObra,
+  TipoObra,
+} from "../entity/esquema-obra.ts";
 import type { UsuarioAutenticado } from "../../compartilhado/usuario.ts";
 import type { SituacaoObra } from "../entity/situacao-obra.ts";
 import { CodigoObra } from "../entity/codigo-obra.ts";
@@ -98,11 +105,15 @@ export class RepositorioObrasPrisma implements RepositorioObras {
   }
 
   async obterPanorama(codigo: string): Promise<PanoramaObra | undefined> {
-    const linha = await this.prisma.cliente.obra.findUnique({ where: { codigo } });
+    const linha = await this.prisma.cliente.obra.findUnique({
+      where: { codigo },
+      include: { tecnico: { include: { identidade: true } } },
+    });
     if (!linha) return undefined;
     return {
       ...paraResumo(linha),
       tecnicoId: linha.tecnicoId,
+      tecnicoNome: linha.tecnico?.identidade?.nome ?? null,
       inicioReal: linha.inicioReal && paraIso(linha.inicioReal),
       terminoReal: linha.terminoReal && paraIso(linha.terminoReal),
       versao: linha.versao,
@@ -150,6 +161,7 @@ export class RepositorioObrasPrisma implements RepositorioObras {
         where: { codigo: obra.codigo, versao: obra.versao },
         data: {
           situacao: obra.situacao,
+          tecnicoId: obra.tecnicoId,
           inicioReal: obra.inicioReal && paraData(obra.inicioReal),
           terminoReal: obra.terminoReal && paraData(obra.terminoReal),
           versao: { increment: 1 },
@@ -196,4 +208,54 @@ export class RepositorioObrasPrisma implements RepositorioObras {
       return true;
     });
   }
+
+  async buscarProfissionais(texto: string): Promise<ProfissionalTecnico[]> {
+    const linhas = await this.prisma.cliente.profissionalTecnicoIdentidade.findMany({
+      where: {
+        OR: [
+          { nome: { contains: texto, mode: "insensitive" } },
+          { registro: { contains: texto, mode: "insensitive" } },
+        ],
+      },
+      orderBy: { nome: "asc" },
+      take: 10,
+    });
+    return linhas.map(paraProfissional);
+  }
+
+  async obterProfissional(id: string): Promise<ProfissionalTecnico | undefined> {
+    const linha = await this.prisma.cliente.profissionalTecnicoIdentidade.findUnique({
+      where: { profissionalId: id },
+    });
+    return linha ? paraProfissional(linha) : undefined;
+  }
+
+  async cadastrarProfissional(dados: DadosProfissionalTecnico): Promise<string | undefined> {
+    try {
+      const criado = await this.prisma.cliente.profissionalTecnico.create({
+        data: { identidade: { create: dados } },
+      });
+      return criado.id;
+    } catch (erro) {
+      // P2002: violação da combinação única conselho, UF e registro (RF-OBR-10)
+      if ((erro as { code?: string }).code === "P2002") return undefined;
+      throw erro;
+    }
+  }
+}
+
+function paraProfissional(linha: {
+  profissionalId: string;
+  nome: string;
+  conselho: string;
+  uf: string;
+  registro: string;
+}): ProfissionalTecnico {
+  return {
+    id: linha.profissionalId,
+    nome: linha.nome,
+    conselho: linha.conselho as ProfissionalTecnico["conselho"],
+    uf: linha.uf as ProfissionalTecnico["uf"],
+    registro: linha.registro,
+  };
 }

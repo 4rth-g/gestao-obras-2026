@@ -1,4 +1,4 @@
-import type { ResumoObra } from "../entity/esquema-obra.ts";
+import type { ProfissionalTecnico, ResumoObra } from "../entity/esquema-obra.ts";
 import { Obra, type EstadoObra } from "../entity/obra.ts";
 import type { PapelObra } from "../entity/papel-obra.ts";
 import type { DiretorioUsuarios, UsuarioDiretorio } from "./diretorio-usuarios.ts";
@@ -12,6 +12,7 @@ export function repositorioObrasEmMemoria() {
   const vinculos: { codigo: string; usuarioId: string; papel: PapelObra; revogado?: boolean }[] =
     [];
   const historico: (RegistroHistorico & { codigo: string })[] = [];
+  const profissionais: ProfissionalTecnico[] = [];
 
   const repositorio: RepositorioObras = {
     existeAtivaComNome: async (nome) => resumos.some((obra) => obra.nome === nome),
@@ -42,7 +43,16 @@ export function repositorioObrasEmMemoria() {
       const estado = estados.get(codigo);
       if (!resumo || !estado) return undefined;
       const { tecnicoId, inicioReal, terminoReal, versao } = estado;
-      return { ...resumo, situacao: estado.situacao, tecnicoId, inicioReal, terminoReal, versao };
+      const tecnicoNome = profissionais.find((profissional) => profissional.id === tecnicoId)?.nome;
+      return {
+        ...resumo,
+        situacao: estado.situacao,
+        tecnicoId,
+        tecnicoNome: tecnicoNome ?? null,
+        inicioReal,
+        terminoReal,
+        versao,
+      };
     },
     listarHistorico: async (codigo) =>
       historico.filter((registro) => registro.codigo === codigo).reverse(),
@@ -92,8 +102,21 @@ export function repositorioObrasEmMemoria() {
       });
       return true;
     },
+    buscarProfissionais: async (texto) =>
+      profissionais.filter((profissional) => profissional.nome.includes(texto)),
+    obterProfissional: async (id) => profissionais.find((profissional) => profissional.id === id),
+    cadastrarProfissional: async (dados) => {
+      const repetido = profissionais.some(
+        ({ conselho, uf, registro }) =>
+          conselho === dados.conselho && uf === dados.uf && registro === dados.registro,
+      );
+      if (repetido) return undefined;
+      const id = `PROF-${profissionais.length + 1}`;
+      profissionais.push({ ...dados, id });
+      return id;
+    },
   };
-  return Object.assign(repositorio, { estados, vinculos, historico });
+  return Object.assign(repositorio, { estados, vinculos, historico, profissionais });
 }
 
 /** Diretório de usuários em memória, só para testes. */

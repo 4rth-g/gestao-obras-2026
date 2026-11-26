@@ -316,3 +316,52 @@ describe("ObraAplicacao.listar (UC-OBR-02)", () => {
     ]);
   });
 });
+
+describe("ObraAplicacao.definirResponsavelTecnico (UC-OBR-04)", () => {
+  const tecnico = { nome: "Paulo Lima", conselho: "CREA", uf: "SE", registro: "123456" } as const;
+
+  it("associa o técnico, grava só a referência no histórico e libera Em execução (RF-OBR-09, 41, 22)", async () => {
+    const { repositorio, aplicacao } = await cenario();
+    const id = (await repositorio.cadastrarProfissional(tecnico))!;
+    expect(await aplicacao.definirResponsavelTecnico(gestor, "OBR-1", id, 0)).toEqual({
+      tipo: "DadosAlterados",
+    });
+    expect(repositorio.historico.at(-1)).toMatchObject({
+      operacao: "Alteração de dados gerais",
+      atributos: { campo: "Responsável técnico", valorAnterior: null, valorNovo: id },
+    });
+    expect(
+      (await aplicacao.alterarSituacao(gestor, "OBR-1", "Em execução", undefined, 1)).tipo,
+    ).toBe("Transicionada");
+  });
+
+  it("não retira o técnico de obra Em execução, só substitui (RF-OBR-18)", async () => {
+    const { repositorio, aplicacao } = await cenario();
+    const id = (await repositorio.cadastrarProfissional(tecnico))!;
+    const outro = (await repositorio.cadastrarProfissional({ ...tecnico, registro: "999" }))!;
+    await aplicacao.definirResponsavelTecnico(gestor, "OBR-1", id, 0);
+    await aplicacao.alterarSituacao(gestor, "OBR-1", "Em execução", undefined, 1);
+    expect((await aplicacao.definirResponsavelTecnico(gestor, "OBR-1", null, 2)).tipo).toBe(
+      "RetiradaNaoPermitida",
+    );
+    expect((await aplicacao.definirResponsavelTecnico(gestor, "OBR-1", outro, 2)).tipo).toBe(
+      "DadosAlterados",
+    );
+  });
+
+  it("recusa profissional inexistente, obra encerrada e quem não pode alterar", async () => {
+    const { repositorio, aplicacao } = await cenario();
+    const id = (await repositorio.cadastrarProfissional(tecnico))!;
+    expect((await aplicacao.definirResponsavelTecnico(gestor, "OBR-1", "NINGUEM", 0)).tipo).toBe(
+      "ProfissionalNaoEncontrado",
+    );
+    const padrao = usuario("PADRAO-1", "padrao");
+    expect((await aplicacao.definirResponsavelTecnico(padrao, "OBR-1", id, 0)).tipo).toBe(
+      "SemPermissao",
+    );
+    await aplicacao.alterarSituacao(gestor, "OBR-1", "Cancelada", JUSTIFICATIVA, 0);
+    expect((await aplicacao.definirResponsavelTecnico(gestor, "OBR-1", id, 1)).tipo).toBe(
+      "ObraEncerrada",
+    );
+  });
+});

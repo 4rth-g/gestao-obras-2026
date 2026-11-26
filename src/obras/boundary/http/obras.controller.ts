@@ -22,12 +22,17 @@ import type { UsuarioAutenticado } from "../../../compartilhado/usuario.ts";
 import { Perfis, UsuarioAtual } from "../../../servidor/autenticacao/decoradores.ts";
 import { cadastrarObra } from "../../control/cadastrar-obra.ts";
 import { DIRETORIO_USUARIOS, type DiretorioUsuarios } from "../../control/diretorio-usuarios.ts";
-import { ObraAplicacao, type ResultadoVinculos } from "../../control/obra-aplicacao.ts";
+import {
+  ObraAplicacao,
+  type ResultadoDadosGerais,
+  type ResultadoVinculos,
+} from "../../control/obra-aplicacao.ts";
 import { REPOSITORIO_OBRAS, type RepositorioObras } from "../../control/repositorio-obras.ts";
 import {
   esquemaAlterarSituacao,
   esquemaDesignarGestor,
   esquemaObra,
+  esquemaResponsavelTecnico,
   esquemaVersao,
   esquemaVincular,
 } from "../../entity/esquema-obra.ts";
@@ -130,6 +135,23 @@ export class ObrasController {
     }
   }
 
+  // UC-OBR-04 Alterar dados gerais: responsável técnico
+
+  @Put(":codigo/responsavel-tecnico")
+  @ApiBody({ schema: z.toJSONSchema(esquemaResponsavelTecnico, { io: "input" }) as object })
+  async definirResponsavelTecnico(
+    @Param("codigo") codigo: string,
+    @Body() corpo: unknown,
+    @UsuarioAtual() usuario: UsuarioAutenticado,
+  ) {
+    const entrada = esquemaResponsavelTecnico.safeParse(corpo);
+    if (!entrada.success) throw new BadRequestException(camposInvalidos(entrada.error));
+    const { profissionalId, versao } = entrada.data;
+    return responderDadosGerais(
+      await this.aplicacao.definirResponsavelTecnico(usuario, codigo, profissionalId, versao),
+    );
+  }
+
   // UC-OBR-06 Manter vínculos da obra (T-OBR-5)
 
   @Get(":codigo/vinculos")
@@ -189,6 +211,25 @@ export class ObrasController {
     return responderVinculos(
       await this.aplicacao.designarGestor(usuario, codigo, usuarioId, versao),
     );
+  }
+}
+
+/** Resultado do UC-OBR-04 → resposta HTTP. */
+function responderDadosGerais(resultado: ResultadoDadosGerais) {
+  switch (resultado.tipo) {
+    case "DadosAlterados":
+      return resultado;
+    case "ObraNaoEncontrada":
+    case "ProfissionalNaoEncontrado":
+      throw new NotFoundException(resultado);
+    case "SemPermissao":
+      throw new ForbiddenException(resultado);
+    case "Conflito":
+      throw new ConflictException(resultado);
+    case "FalhaAoGravar":
+      throw new InternalServerErrorException(resultado);
+    default: // RF-OBR-18 (retirada) e RF-OBR-26 (obra encerrada)
+      throw new UnprocessableEntityException(resultado);
   }
 }
 

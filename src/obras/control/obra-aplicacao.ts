@@ -37,6 +37,7 @@ export type ConsultaPanorama = PanoramaObra & {
   transicoes: SituacaoObra[]; // vazio se não pode alterar a situação (UC-OBR-05, passo 1)
   podeConsultarHistorico: boolean;
   podeManterVinculos: boolean; // botão Vínculos (T-OBR-5)
+  podeAlterarDados: boolean; // responsável técnico e dados gerais (UC-OBR-04)
   gestorNome: string | null;
   indicadores: IndicadorObra[]; // categorias visíveis ao usuário (RF-OBR-39)
 };
@@ -67,6 +68,17 @@ export type ResultadoVinculos =
   | { tipo: "GestorSemPerfil" } // A4, RF-OBR-31
   | { tipo: "RevogacaoDoGestorResponsavel" } // A1, RF-OBR-33
   | { tipo: "GestorInvalido" }; // A2, RF-OBR-34
+
+/** Resultados das alterações de dados gerais da obra (UC-OBR-04). */
+export type ResultadoDadosGerais =
+  | { tipo: "DadosAlterados" }
+  | { tipo: "RetiradaNaoPermitida" } // RF-OBR-18
+  | { tipo: "ProfissionalNaoEncontrado" }
+  | { tipo: "ObraNaoEncontrada" }
+  | { tipo: "SemPermissao" }
+  | { tipo: "ObraEncerrada" } // RF-OBR-26
+  | { tipo: "Conflito" } // RF-OBR-20
+  | { tipo: "FalhaAoGravar" };
 
 const dataDeHoje = () => new Date().toISOString().slice(0, 10);
 
@@ -103,6 +115,7 @@ export class ObraAplicacao {
         : [],
       podeConsultarHistorico: pode(usuario, "Consultar histórico", papeis),
       podeManterVinculos: pode(usuario, "Manter vínculos e designar gestor", papeis),
+      podeAlterarDados: pode(usuario, "Alterar dados e situação", papeis),
       gestorNome: panorama.gestorId
         ? ((await this.obterUsuarios([panorama.gestorId])).get(panorama.gestorId)?.nome ?? null)
         : null,
@@ -129,6 +142,14 @@ export class ObraAplicacao {
     const nomes = Object.fromEntries(
       [...usuarios].map(([id, encontrado]) => [id, encontrado.nome]),
     );
+    // RF-OBR-41: o histórico guarda só a referência ao Profissional técnico; o nome vem do cadastro
+    const tecnicos = registros
+      .filter((registro) => registro.atributos?.campo === "Responsável técnico")
+      .flatMap((registro) => [registro.atributos?.valorAnterior, registro.atributos?.valorNovo]);
+    for (const id of new Set(tecnicos)) {
+      const profissional = id ? await this.obras.obterProfissional(id) : undefined;
+      if (profissional) nomes[profissional.id] = profissional.nome;
+    }
     return { tipo: "Historico", registros, nomes };
   }
 
@@ -265,6 +286,42 @@ export class ObraAplicacao {
         atributos: { gestorAnterior: preparo.gestorId, gestorNovo: novoGestorId },
       },
     );
+  }
+
+  /** UC-OBR-04: associa, substitui ou retira o responsável técnico (RF-OBR-09, 18, 41). */
+  async definirResponsavelTecnico(
+    usuario: UsuarioAutenticado,
+    codigo: string,
+    profissionalId: string | null,
+    versao: number,
+  ): Promise<ResultadoDadosGerais> {
+    const obra = await this.obras.obterParaAtualizacao(codigo);
+    if (!obra) return falha("ObraNaoEncontrada");
+    const papeis = await this.obras.papeisDoUsuario(codigo, usuario.id);
+    if (!pode(usuario, "Alterar dados e situação", papeis)) return falha("SemPermissao");
+    if (situacaoEncerrada(obra.situacao)) return falha("ObraEncerrada");
+    if (obra.versao !== versao) return falha("Conflito");
+    if (profissionalId && !(await this.obras.obterProfissional(profissionalId))) {
+      return falha("ProfissionalNaoEncontrado");
+    }
+
+    const resultado = obra.definirResponsavelTecnico(profissionalId);
+    if (resultado.tipo !== "ResponsavelDefinido") return resultado;
+    try {
+      const gravou = await this.obras.salvar(obra, {
+        autorId: usuario.id,
+        operacao: "Alteração de dados gerais",
+        // RF-OBR-41: só a referência ao Profissional técnico, sem dados pessoais
+        atributos: {
+          campo: "Responsável técnico",
+          valorAnterior: resultado.anterior,
+          valorNovo: resultado.novo,
+        },
+      });
+      return gravou ? { tipo: "DadosAlterados" } : falha("Conflito");
+    } catch {
+      return falha("FalhaAoGravar");
+    }
   }
 
   /** Pré-condição do UC-OBR-06: obra existente, permissão e, ao alterar, obra não encerrada. */
