@@ -12,18 +12,11 @@ export const esquemaCadastroItemMaquinario = z.object({
 
   origem: z.enum(["proprio", "locado"]),
 
-  identificacao: z.string()
-    .trim()
-    .min(1)
-    .max(80)
-    .nullable()
-    .optional(),
 
-  diaria: z.number()
-    .finite()
-    .nonnegative()
-    .nullable()
-    .optional(),
+identificacao: z.string().trim().min(1).max(80).nullable().optional(),
+diaria: z.number().finite().nonnegative().nullable().optional(),
+itemPedidoId: z.uuid().nullable().optional(),
+
 })
 .refine(
   (item) =>
@@ -42,7 +35,28 @@ export const esquemaCadastroItemMaquinario = z.object({
     message: "Item próprio exige valor de diária",
     path: ["diaria"],
   }
+)
+
+
+.refine(
+  (item) =>
+    item.origem !== "locado" ||
+    item.itemPedidoId != null,
+  {
+    message: "Item locado exige item de pedido",
+    path: ["itemPedidoId"],
+  }
+)
+.refine(
+  (item) =>
+    item.origem !== "proprio" ||
+    item.itemPedidoId == null,
+  {
+    message: "Item próprio não deve ter item de pedido",
+    path: ["itemPedidoId"],
+  }
 );
+
 
 
 export const esquemaItemMaquinario =

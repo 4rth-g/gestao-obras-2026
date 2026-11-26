@@ -70,3 +70,51 @@ test("item proprio exige diaria nao negativa", () => {
   assert.equal(diariaZero.success, true);
   assert.equal(diariaNegativa.success, false);
 });
+
+
+test("item locado exige itemPedidoId", () => {
+  const resultado = esquemaCadastroItemMaquinario.safeParse({
+    descricao: "Betoneira",
+    categoria: "Equipamentos",
+    tipo: "equipamento",
+    origem: "locado",
+    identificacao: "PAT-002",
+  });
+
+  assert.equal(resultado.success, false);
+
+  if (!resultado.success) {
+    assert.ok(
+      resultado.error.issues.some(
+        (erro) => erro.path.includes("itemPedidoId")
+      )
+    );
+  }
+});
+
+test("item locado aceita itemPedidoId valido", () => {
+  const resultado = esquemaCadastroItemMaquinario.safeParse({
+    descricao: "Betoneira",
+    categoria: "Equipamentos",
+    tipo: "equipamento",
+    origem: "locado",
+    identificacao: "PAT-002",
+    itemPedidoId: "123e4567-e89b-42d3-a456-426614174000",
+  });
+
+  assert.equal(resultado.success, true);
+});
+
+test("item proprio nao aceita itemPedidoId", () => {
+  const resultado = esquemaCadastroItemMaquinario.safeParse({
+    descricao: "Betoneira",
+    categoria: "Equipamentos",
+    tipo: "equipamento",
+    origem: "proprio",
+    identificacao: "PAT-003",
+    diaria: 80,
+    itemPedidoId: "123e4567-e89b-42d3-a456-426614174000",
+  });
+
+  assert.equal(resultado.success, false);
+});

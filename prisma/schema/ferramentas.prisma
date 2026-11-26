@@ -1,0 +1,36 @@
+
+enum TipoItem {
+  ferramenta
+  equipamento
+}
+
+enum OrigemItem {
+  proprio
+  locado
+}
+
+model ItemMaquinario {
+  id String @id @default(uuid()) @db.Uuid
+
+  codigo String @unique @db.Text
+
+  descricao String @db.VarChar(100)
+
+  categoria String @db.Text
+
+  tipo TipoItem
+
+  origem OrigemItem
+
+
+identificacao String? @unique @db.VarChar(80)
+
+
+  diaria Decimal? @db.Decimal(18, 2)
+
+  ativo Boolean @default(true)
+
+  itemPedidoId String? @map("item_pedido_id") @db.Uuid
+
+  @@map("item_maquinario")
+}

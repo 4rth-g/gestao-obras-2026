@@ -15,3 +15,10 @@ export interface RepositorioItensMaquinario {
     dados: DadosCadastroItemMaquinario
   ): Promise<string>;
 }
+
+export class IdentificacaoDuplicadaError extends Error {
+  constructor() {
+    super("Identificação já cadastrada");
+    this.name = "IdentificacaoDuplicadaError";
+  }
+}

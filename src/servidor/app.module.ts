@@ -4,6 +4,7 @@ import { ObrasModule } from "../obras/obras.module.ts";
 import { AutenticacaoModule } from "./autenticacao/autenticacao.module.ts";
 import { InfraestruturaModule } from "./infraestrutura.module.ts";
 import { SaudeController } from "./saude.controller.ts";
+import { FerramentasModule } from "../ferramentas/ferramentas.module.ts";
 
 /** Módulo raiz: cada módulo do sistema acrescenta aqui o seu XxxModule. */
 @Module({
@@ -12,6 +13,7 @@ import { SaudeController } from "./saude.controller.ts";
     AutenticacaoModule,
     ObrasModule,
     PlanejamentoModule,
+    FerramentasModule,
     // ComprasModule, …
   ],
   controllers: [SaudeController],

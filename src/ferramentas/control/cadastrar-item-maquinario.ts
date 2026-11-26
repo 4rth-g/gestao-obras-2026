@@ -3,8 +3,14 @@ import { esquemaCadastroItemMaquinario } from
   "../entity/esquema-item-maquinario.ts";
 
 
-import type { RepositorioItensMaquinario } from
-  "./repositorio-itens-maquinario";
+
+import {
+  IdentificacaoDuplicadaError,
+  type RepositorioItensMaquinario,
+} from "./repositorio-itens-maquinario.ts";
+
+
+import type { ConsultaLocacao } from "./consulta-locacao.ts";
 
 
 export type ResultadoCadastroItem =
@@ -14,10 +20,13 @@ export type ResultadoCadastroItem =
   | { tipo: "ErroInterno" };
 
 
+
 export async function cadastrarItemMaquinario(
   entrada: unknown,
-  repositorio: RepositorioItensMaquinario
+  repositorio: RepositorioItensMaquinario,
+  consultaLocacao?: ConsultaLocacao
 ): Promise<ResultadoCadastroItem> {
+
 
 
   const validacao =
@@ -36,6 +45,34 @@ export async function cadastrarItemMaquinario(
 
   try {
 
+ // UC-FER-01 / RF-FER-01 — Acordo FER-COM:
+// Consultar COM antes de cadastrar um item locado.
+    if (dados.origem === "locado") {
+      if (!consultaLocacao) {
+        return { tipo: "ErroInterno" };
+      }
+
+      const itemPedidoId = dados.itemPedidoId;
+
+      if (!itemPedidoId) {
+        return {
+          tipo: "DadosInvalidos",
+          campos: ["itemPedidoId"],
+        };
+      }
+
+      const resultado = await consultaLocacao.verificarItemPedido(
+        itemPedidoId
+      );
+
+      if (resultado.tipo !== "Elegivel") {
+        return {
+          tipo: "DadosInvalidos",
+          campos: ["itemPedidoId"],
+        };
+      }
+    }
+
     if (
       dados.identificacao &&
       await repositorio.existeComIdentificacao(
@@ -50,7 +87,12 @@ export async function cadastrarItemMaquinario(
 
     return { tipo: "Cadastrado", id };
 
-  } catch {
-    return { tipo: "ErroInterno" };
+
+} catch (erro) {
+  if (erro instanceof IdentificacaoDuplicadaError) {
+    return { tipo: "IdentificacaoEmUso" };
   }
+
+  return { tipo: "ErroInterno" };
+}
 }
