@@ -28,34 +28,37 @@ export type AtividadePlanejamentoWeb = Readonly<{
   cancelada: boolean;
 }>;
 
+export type ReferenciasEapWeb = Readonly<{
+  etapas: readonly EtapaPlanejamentoWeb[];
+  atividades: readonly AtividadePlanejamentoWeb[];
+}>;
+
 export async function buscarObrasParaOrcamento(): Promise<ObraResumoWeb[]> {
   const resposta = await requisitar("/api/obras");
   if (!resposta.ok) throw new Error(`Falha ao listar obras (${resposta.status})`);
   return (await resposta.json()) as ObraResumoWeb[];
 }
 
-export async function buscarEtapasParaOrcamento(
+export async function buscarReferenciasEapOrcamento(
   obraCodigo: string,
-): Promise<EtapaPlanejamentoWeb[]> {
+): Promise<ReferenciasEapWeb> {
   const resposta = await requisitar(
-    `/api/planejamento/obras/${encodeURIComponent(obraCodigo)}/etapas`,
+    `/api/obras/${encodeURIComponent(obraCodigo)}/orcamento/referencias-eap`,
   );
-  if (!resposta.ok) return [];
-  const corpo = (await resposta.json()) as
-    { etapas?: EtapaPlanejamentoWeb[] } | EtapaPlanejamentoWeb[];
-  return Array.isArray(corpo) ? corpo : (corpo.etapas ?? []);
-}
-
-export async function buscarAtividadesParaOrcamento(
-  obraCodigo: string,
-): Promise<AtividadePlanejamentoWeb[]> {
-  const resposta = await requisitar(
-    `/api/planejamento/obras/${encodeURIComponent(obraCodigo)}/atividades`,
-  );
-  if (!resposta.ok) return [];
-  const corpo = (await resposta.json()) as
-    { atividades?: AtividadePlanejamentoWeb[] } | AtividadePlanejamentoWeb[];
-  return Array.isArray(corpo) ? corpo : (corpo.atividades ?? []);
+  if (resposta.status === 401 || resposta.status === 403) {
+    throw new Error("Você não tem permissão para consultar as etapas e atividades da EAP.");
+  }
+  if (!resposta.ok) {
+    throw new Error(`Falha ao consultar referências da EAP (${resposta.status})`);
+  }
+  const corpo = (await resposta.json()) as {
+    etapas?: EtapaPlanejamentoWeb[];
+    atividades?: AtividadePlanejamentoWeb[];
+  };
+  return {
+    etapas: corpo.etapas ?? [],
+    atividades: corpo.atividades ?? [],
+  };
 }
 
 export async function consultarOrcamento(obraCodigo: string): Promise<ResultadoConsultaOrcamento> {

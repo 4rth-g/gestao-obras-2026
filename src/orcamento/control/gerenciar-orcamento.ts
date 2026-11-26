@@ -2,7 +2,11 @@ import { centavos, type Centavos } from "../../compartilhado/dinheiro.ts";
 import { paraErrosDeCampo, type ErrosDeCampo } from "../../compartilhado/erros-de-campo.ts";
 import type { UsuarioAutenticado } from "../../compartilhado/usuario.ts";
 import type { ConsultaObrasPlanejamento, SituacaoObra } from "../../obras/api.ts";
-import type { ConsultaPlanejamento } from "../../planejamento/api.ts";
+import type {
+  ConsultaPlanejamento,
+  ReferenciaAtividadeEap,
+  ReferenciaEtapaEap,
+} from "../../planejamento/api.ts";
 import {
   esquemaCriarOrcamento,
   esquemaRevisarOrcamento,
@@ -17,6 +21,7 @@ import {
   obraEncerrada,
   podeConsultarOrcamento,
   podeGerenciarOrcamento,
+  possuiPapelInternoObra,
   somenteCliente,
 } from "./permissoes-orcamento.ts";
 import type { PrevisaoEntrada, RepositorioOrcamento } from "./repositorio-orcamento.ts";
@@ -69,6 +74,15 @@ export type ResultadoConsultaOrcamento =
   | { tipo: "ObraNaoEncontrada" }
   | { tipo: "SemPermissao" };
 
+export type ResultadoReferenciasEapOrcamento =
+  | {
+      tipo: "ReferenciasDisponibilizadas";
+      etapas: readonly ReferenciaEtapaEap[];
+      atividades: readonly ReferenciaAtividadeEap[];
+    }
+  | { tipo: "ObraNaoEncontrada" }
+  | { tipo: "SemPermissao" };
+
 function normalizarPrevisoes(previsoes: readonly DadosPrevisao[]): PrevisaoEntrada[] {
   return previsoes.map((item) => ({
     categoria: item.categoria,
@@ -89,8 +103,8 @@ async function validarHierarquiaEap(
   );
   if (!possuiReferenciaEap) return null;
 
-  const consultaPlano = await planejamento.consultarPlano(usuario, obraCodigo);
-  if (consultaPlano.tipo !== "PlanoDisponibilizado") {
+  const consultaEap = await planejamento.consultarReferenciasEap(usuario, obraCodigo);
+  if (consultaEap.tipo !== "ReferenciasDisponibilizadas") {
     const erros: ErrosDeCampo = {};
     previsoes.forEach((item, indice) => {
       if (item.etapaId) {
@@ -104,9 +118,9 @@ async function validarHierarquiaEap(
     return erros;
   }
 
-  const etapasPorId = new Map(consultaPlano.plano.etapas.map((etapa) => [etapa.id, etapa]));
+  const etapasPorId = new Map(consultaEap.etapas.map((etapa) => [etapa.id, etapa]));
   const atividadesPorId = new Map(
-    consultaPlano.plano.atividades.map((atividade) => [atividade.id, atividade]),
+    consultaEap.atividades.map((atividade) => [atividade.id, atividade]),
   );
 
   const erros: ErrosDeCampo = {};
@@ -132,6 +146,24 @@ async function validarHierarquiaEap(
   });
 
   return Object.keys(erros).length > 0 ? erros : null;
+}
+
+/** UC-ORC-01: Consulta referências da EAP (Etapas e Atividades) para vinculação no orçamento. */
+export async function consultarReferenciasEapOrcamento(
+  deps: Pick<DependenciasOrcamento, "obras" | "planejamento">,
+  usuario: UsuarioAutenticado,
+  obraCodigo: string,
+): Promise<ResultadoReferenciasEapOrcamento> {
+  const contexto = await deps.obras.consultarContexto(obraCodigo, usuario, false);
+  if (!contexto) return { tipo: "ObraNaoEncontrada" };
+  if (!possuiPapelInternoObra(contexto)) return { tipo: "SemPermissao" };
+
+  const consulta = await deps.planejamento.consultarReferenciasEap(usuario, obraCodigo);
+  if (consulta.tipo !== "ReferenciasDisponibilizadas") {
+    return { tipo: "SemPermissao" };
+  }
+
+  return consulta;
 }
 
 /** UC-ORC-01: Cadastra a versão inicial (v1) do orçamento de uma obra. */

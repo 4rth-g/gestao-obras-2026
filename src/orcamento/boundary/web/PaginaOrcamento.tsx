@@ -11,9 +11,8 @@ import {
 } from "../../entity/esquema-orcamento.ts";
 import { totalizarPrevisoes } from "../../entity/totalizar-orcamento.ts";
 import {
-  buscarAtividadesParaOrcamento,
-  buscarEtapasParaOrcamento,
   buscarObrasParaOrcamento,
+  buscarReferenciasEapOrcamento,
   consultarOrcamento,
   enviarCadastroOrcamento,
   enviarRevisaoOrcamento,
@@ -74,20 +73,14 @@ export function PaginaOrcamento() {
   const dadosConsulta = consultaOrcamento.data;
   const acessoDetalhado = dadosConsulta?.tipo === "Consultado";
 
-  const consultaEtapas = useQuery({
-    queryKey: ["orcamento", "etapas", obraCodigo],
-    queryFn: () => buscarEtapasParaOrcamento(obraCodigo),
+  const consultaReferenciasEap = useQuery({
+    queryKey: ["orcamento", "referencias-eap", obraCodigo],
+    queryFn: () => buscarReferenciasEapOrcamento(obraCodigo),
     enabled: obraCodigo.length > 0 && acessoDetalhado,
   });
 
-  const consultaAtividades = useQuery({
-    queryKey: ["orcamento", "atividades", obraCodigo],
-    queryFn: () => buscarAtividadesParaOrcamento(obraCodigo),
-    enabled: obraCodigo.length > 0 && acessoDetalhado,
-  });
-
-  const etapas = consultaEtapas.data ?? [];
-  const atividades = consultaAtividades.data ?? [];
+  const etapas = consultaReferenciasEap.data?.etapas ?? [];
+  const atividades = consultaReferenciasEap.data?.atividades ?? [];
   const etapasPorId = new Map(etapas.map((etapa) => [etapa.id, etapa]));
   const atividadesPorId = new Map(atividades.map((atividade) => [atividade.id, atividade]));
 
@@ -403,6 +396,10 @@ export function PaginaOrcamento() {
 
       {dadosConsulta?.tipo === "Consultado" && (
         <>
+          {consultaReferenciasEap.isError && (
+            <p role="alert">Não foi possível carregar as etapas e atividades da EAP desta obra.</p>
+          )}
+
           {dadosConsulta.obraEncerrada && (
             <p role="status">Obra encerrada: o orçamento está disponível apenas para leitura.</p>
           )}

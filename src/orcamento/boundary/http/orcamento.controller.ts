@@ -14,10 +14,6 @@ import {
 import { ApiBearerAuth, ApiBody, ApiTags } from "@nestjs/swagger";
 import { z } from "zod";
 import type { UsuarioAutenticado } from "../../../compartilhado/usuario.ts";
-import {
-  CONSULTA_PLANEJAMENTO,
-  type ConsultaPlanejamento,
-} from "../../control/fonte-planejamento.ts";
 import { UsuarioAtual } from "../../../servidor/autenticacao/decoradores.ts";
 import { PrismaService } from "../../../servidor/prisma.service.ts";
 import {
@@ -25,8 +21,13 @@ import {
   type ConsultaObrasPlanejamento,
 } from "../../control/fonte-obras.ts";
 import {
+  CONSULTA_PLANEJAMENTO,
+  type ConsultaPlanejamento,
+} from "../../control/fonte-planejamento.ts";
+import {
   cadastrarOrcamento,
   consultarOrcamentoObra,
+  consultarReferenciasEapOrcamento,
   revisarOrcamento,
 } from "../../control/gerenciar-orcamento.ts";
 import {
@@ -60,6 +61,27 @@ export class OrcamentoController {
     switch (r.tipo) {
       case "Consultado":
       case "ConsultadoResumoCliente":
+        return r;
+      case "ObraNaoEncontrada":
+        throw new NotFoundException(r);
+      case "SemPermissao":
+        throw new ForbiddenException(r);
+    }
+  }
+
+  @Get("referencias-eap")
+  async referenciasEap(
+    @Param("obraCodigo") obraCodigo: string,
+    @UsuarioAtual() usuario: UsuarioAutenticado,
+  ) {
+    const r = await consultarReferenciasEapOrcamento(
+      { obras: this.obras, planejamento: this.planejamento },
+      usuario,
+      obraCodigo,
+    );
+
+    switch (r.tipo) {
+      case "ReferenciasDisponibilizadas":
         return r;
       case "ObraNaoEncontrada":
         throw new NotFoundException(r);
