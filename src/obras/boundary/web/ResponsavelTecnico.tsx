@@ -8,6 +8,7 @@ import {
   enviarProfissional,
   enviarResponsavelTecnico,
 } from "./cliente-obras.ts";
+import { useVersaoLida } from "./versao-lida.ts";
 
 const MENSAGENS_DADOS_GERAIS: Record<ResultadoDadosGerais["tipo"], string> = {
   DadosAlterados: "Responsável técnico atualizado",
@@ -39,14 +40,17 @@ const PROFISSIONAL_VAZIO: DadosProfissionalTecnico = {
 /** UC-OBR-04 (responsável técnico) com busca e cadastro de Profissional técnico (T-OBR-7). */
 export function ResponsavelTecnico({ obra }: { obra: ConsultaPanorama }) {
   const clienteQuery = useQueryClient();
-  const [versaoLida] = useState(obra.versao); // RF-OBR-20: versão do estado que o usuário viu
+  const versao = useVersaoLida(obra.versao); // RF-OBR-20
   const [texto, setTexto] = useState("");
   const [novo, setNovo] = useState(PROFISSIONAL_VAZIO);
   const busca = useMutation({ mutationFn: () => buscarProfissionais(texto) });
   const cadastro = useMutation({ mutationFn: () => enviarProfissional(novo) });
   const definicao = useMutation({
     mutationFn: (profissionalId: string | null) =>
-      enviarResponsavelTecnico(obra.codigo, profissionalId, versaoLida),
+      enviarResponsavelTecnico(obra.codigo, profissionalId, versao.versaoLida),
+    onSuccess: (resultado) => {
+      if (resultado.tipo === "DadosAlterados") versao.avancar();
+    },
     onSettled: () => clienteQuery.invalidateQueries({ queryKey: [obra.codigo] }),
   });
 
@@ -63,6 +67,14 @@ export function ResponsavelTecnico({ obra }: { obra: ConsultaPanorama }) {
       {definicao.data && (
         <p role={definicao.data.tipo === "DadosAlterados" ? "status" : "alert"}>
           {MENSAGENS_DADOS_GERAIS[definicao.data.tipo]}
+        </p>
+      )}
+      {versao.alteradaPorOutro && (
+        <p role="alert">
+          A obra foi alterada por outro usuário.{" "}
+          <button type="button" onClick={versao.recarregar}>
+            Recarregar
+          </button>
         </p>
       )}
       {obra.tecnicoId && (

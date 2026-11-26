@@ -365,3 +365,14 @@ describe("ObraAplicacao.definirResponsavelTecnico (UC-OBR-04)", () => {
     );
   });
 });
+
+describe("ObraAplicacao.buscarUsuarios (UC-OBR-06)", () => {
+  it("busca só para quem mantém os vínculos da obra (login não substitui vínculo)", async () => {
+    const { aplicacao } = await cenario();
+    expect(await aplicacao.buscarUsuarios(gestor, "OBR-1", "Paula")).toMatchObject([
+      { nome: "Paula Padrão" },
+    ]);
+    const outroGestor = usuario("GESTOR-2", "gestor"); // perfil Gestor, mas sem vínculo na obra
+    expect(await aplicacao.buscarUsuarios(outroGestor, "OBR-1", "Paula")).toEqual([]);
+  });
+});

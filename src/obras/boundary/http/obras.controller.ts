@@ -164,8 +164,12 @@ export class ObrasController {
   }
 
   @Get(":codigo/vinculos/usuarios")
-  buscarUsuarios(@Query("texto") texto: string, @UsuarioAtual() usuario: UsuarioAutenticado) {
-    return this.aplicacao.buscarUsuarios(usuario, texto ?? "");
+  buscarUsuarios(
+    @Param("codigo") codigo: string,
+    @Query("texto") texto: string,
+    @UsuarioAtual() usuario: UsuarioAutenticado,
+  ) {
+    return this.aplicacao.buscarUsuarios(usuario, codigo, texto ?? "");
   }
 
   @Post(":codigo/vinculos")

@@ -205,11 +205,14 @@ export class ObraAplicacao {
     };
   }
 
-  /** Busca de usuários para vincular; só para quem tem perfil Gestor ou Administrador. */
-  async buscarUsuarios(usuario: UsuarioAutenticado, texto: string): Promise<UsuarioDiretorio[]> {
-    const podeBuscar =
-      usuario.perfis.includes("gestor") || usuario.perfis.includes("administrador");
-    return podeBuscar && texto.trim() ? this.diretorio.buscar(texto.trim()) : [];
+  /** Busca de usuários para vincular: só para quem mantém os vínculos desta obra. */
+  async buscarUsuarios(
+    usuario: UsuarioAutenticado,
+    codigo: string,
+    texto: string,
+  ): Promise<UsuarioDiretorio[]> {
+    const preparo = await this.prepararVinculos(usuario, codigo);
+    return "tipo" in preparo || !texto.trim() ? [] : this.diretorio.buscar(texto.trim());
   }
 
   /** UC-OBR-06, passo 2: vincula um usuário com conta ativa a um papel. */

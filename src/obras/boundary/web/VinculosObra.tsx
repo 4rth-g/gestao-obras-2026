@@ -9,6 +9,7 @@ import {
   caminhosVinculos,
   enviarVinculos,
 } from "./cliente-obras.ts";
+import { useVersaoLida } from "./versao-lida.ts";
 
 /** Mensagem de cada resultado do UC-OBR-06. */
 function mensagem(resultado: ResultadoVinculos): string {
@@ -50,16 +51,20 @@ export function VinculosObra({ obra }: { obra: ConsultaPanorama }) {
   const [usuarioId, setUsuarioId] = useState("");
   const [papel, setPapel] = useState<PapelObra | "">("");
   const [novoGestorId, setNovoGestorId] = useState("");
+  const versao = useVersaoLida(consulta.data?.versao);
   const busca = useMutation({ mutationFn: () => buscarUsuarios(obra.codigo, texto) });
   const operacao = useMutation({
     mutationFn: (pedido: { caminho: string; metodo: "POST" | "PUT"; corpo: object }) =>
-      enviarVinculos(pedido.caminho, pedido.metodo, pedido.corpo),
+      enviarVinculos(pedido.caminho, pedido.metodo, { ...pedido.corpo, versao: versao.versaoLida }),
+    onSuccess: (resultado) => {
+      if (resultado.tipo === "VinculosAlterados") versao.avancar();
+    },
     onSettled: () => clienteQuery.invalidateQueries({ queryKey: [obra.codigo] }),
   });
 
   if (consulta.isPending) return <p>Carregando vínculos…</p>;
   if (consulta.isError) return <p role="alert">Não foi possível carregar os vínculos.</p>;
-  const { vinculos, gestorId, versao } = consulta.data;
+  const { vinculos, gestorId } = consulta.data;
   const candidatos = candidatosAGestor(vinculos, gestorId);
 
   return (
@@ -71,6 +76,14 @@ export function VinculosObra({ obra }: { obra: ConsultaPanorama }) {
         </p>
       )}
       {operacao.isError && <p role="alert">Não foi possível gravar. Tente novamente.</p>}
+      {versao.alteradaPorOutro && (
+        <p role="alert">
+          A obra foi alterada por outro usuário.{" "}
+          <button type="button" onClick={versao.recarregar}>
+            Recarregar
+          </button>
+        </p>
+      )}
 
       <table aria-label="Vínculos ativos">
         <thead>
@@ -97,7 +110,7 @@ export function VinculosObra({ obra }: { obra: ConsultaPanorama }) {
                     operacao.mutate({
                       caminho: caminhosVinculos.revogar(obra.codigo, vinculo.id),
                       metodo: "POST",
-                      corpo: { versao },
+                      corpo: {},
                     })
                   }
                 >
@@ -115,7 +128,7 @@ export function VinculosObra({ obra }: { obra: ConsultaPanorama }) {
           operacao.mutate({
             caminho: caminhosVinculos.vincular(obra.codigo),
             metodo: "POST",
-            corpo: { usuarioId, papel, versao },
+            corpo: { usuarioId, papel },
           });
         }}
       >
@@ -161,7 +174,7 @@ export function VinculosObra({ obra }: { obra: ConsultaPanorama }) {
           operacao.mutate({
             caminho: caminhosVinculos.designarGestor(obra.codigo),
             metodo: "PUT",
-            corpo: { usuarioId: novoGestorId, versao },
+            corpo: { usuarioId: novoGestorId },
           });
         }}
       >
