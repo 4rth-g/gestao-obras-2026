@@ -52,6 +52,18 @@
           }
         }
       ]
+    },
+    {
+      "clientId": "gestao-obras-servidor",
+      "name": "Servidor: leitura de usuários para os vínculos de Obras",
+      "enabled": true,
+      "publicClient": false,
+      "secret": "segredo-servidor-dev",
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "protocol": "openid-connect",
+      "defaultClientScopes": ["service_account", "kc-admin-api"]
     }
   ],
   "users": [
@@ -102,6 +114,14 @@
         }
       ],
       "realmRoles": ["padrao"]
+    },
+    {
+      "username": "service-account-gestao-obras-servidor",
+      "enabled": true,
+      "serviceAccountClientId": "gestao-obras-servidor",
+      "clientRoles": {
+        "realm-management": ["view-users"]
+      }
     }
   ]
 }

@@ -4,6 +4,11 @@ model Obra {
   eventosControlePlanejamento EventoControlePlanejamento[]
   linhasBase                  LinhaBase[]
   dependencias                Dependencia[]
+  tecnicoId                   String?                      @map("tecnico_id") @db.Uuid
+  gestorId                    String?                      @map("gestor_id") @db.Uuid
+  inicioReal                  DateTime?                    @map("inicio_real") @db.Date
+  terminoReal                 DateTime?                    @map("termino_real") @db.Date
+  versao                      Int                          @default(0) @db.Integer
   marcos                      Marco[]
   codigo                      String                       @id @db.VarChar(20)
   nome                        String                       @db.VarChar(120)
@@ -21,7 +26,8 @@ model Obra {
   historicoPlano              HistoricoPlano[]
   criadaEm                    DateTime                     @default(now()) @map("criada_em") @db.Timestamptz
   orcamento                   Orcamento?
-
+  historico                   HistoricoObra[]
+  tecnico                     ProfissionalTecnico?         @relation(fields: [tecnicoId], references: [id], onDelete: Restrict)
   @@map("obra")
 }
 
@@ -36,4 +42,47 @@ model VinculoObra {
 
   @@index([obraCodigo, usuarioId])
   @@map("vinculo_obra")
+}
+
+model SequenciaObra {
+  ano    Int @id
+  ultimo Int
+
+  @@map("sequencia_obra")
+}
+
+model HistoricoObra {
+  id         String   @id @default(uuid()) @db.Uuid
+  obraCodigo String   @map("obra_codigo") @db.VarChar(20)
+  autorId    String   @map("autor_id") @db.Uuid
+  instante   DateTime @default(now()) @db.Timestamptz
+  operacao   String   @db.VarChar(40)
+  atributos  Json?
+  obra       Obra     @relation(fields: [obraCodigo], references: [codigo], onDelete: Restrict)
+
+  @@index([obraCodigo, instante])
+  @@map("historico_obra")
+}
+
+// Profissional técnico (RF-OBR-09, 10). A identidade (nome e registro) fica em tabela 1 para 1,
+// como na P2 (DA-05), para poder ser anonimizada sem perder a referência no histórico (RNF-OBR-03).
+model ProfissionalTecnico {
+  id         String                         @id @default(uuid()) @db.Uuid
+  criadoEm   DateTime                       @default(now()) @map("criado_em") @db.Timestamptz
+  identidade ProfissionalTecnicoIdentidade?
+  obras      Obra[]
+
+  @@map("profissional_tecnico")
+}
+
+model ProfissionalTecnicoIdentidade {
+  profissionalId String              @id @map("profissional_id") @db.Uuid
+  nome           String              @db.VarChar(150)
+  conselho       String              @db.VarChar(4)
+  uf             String              @db.Char(2)
+  registro       String              @db.VarChar(20)
+  profissional   ProfissionalTecnico @relation(fields: [profissionalId], references: [id], onDelete: Cascade)
+
+  @@unique([conselho, uf, registro]) // combinação única e imutável (RF-OBR-10)
+  @@map("profissional_tecnico_identidade")
 }

@@ -1,24 +1,12 @@
 import type { UsuarioAutenticado } from "../../compartilhado/usuario.ts";
+import type { PapelObra } from "../entity/papel-obra.ts";
+import type { SituacaoObra } from "../entity/situacao-obra.ts";
+
+// Papéis e situações são regras da ERS e ficam em entity/; aqui só são repassados ao Planejamento.
+export { PAPEIS_OBRA, type PapelObra } from "../entity/papel-obra.ts";
+export { SITUACOES_OBRA, type SituacaoObra } from "../entity/situacao-obra.ts";
 
 /** Contrato de leitura da fonte oficial de Obra, identidade e vínculos (RI-05). */
-export const SITUACOES_OBRA = [
-  "Em planejamento",
-  "Em execução",
-  "Paralisada",
-  "Concluída",
-  "Cancelada",
-] as const;
-export type SituacaoObra = (typeof SITUACOES_OBRA)[number];
-
-export const PAPEIS_OBRA = [
-  "Gestor da obra",
-  "Responsável técnico",
-  "Responsável financeiro",
-  "Integrante da equipe",
-  "Cliente",
-] as const;
-export type PapelObra = (typeof PAPEIS_OBRA)[number];
-
 export type ContextoObraPlanejamento = Readonly<{
   codigo: string;
   nome: string;
