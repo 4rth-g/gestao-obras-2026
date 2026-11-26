@@ -28,6 +28,9 @@ import {
 } from "../../control/integracao-orcamento.ts";
 import {
   confirmarRecebimentoTransferencia,
+  consultarDepositosDaObra,
+  consultarReservasAtivasDaObra,
+  consultarTransferenciasPendentesDaObra,
   registrarEntradaMaterial,
   registrarSaidaMaterial,
   registrarTransferenciaMaterial,
@@ -105,13 +108,23 @@ export class MateriaisController {
   }
 
   @Get("obras/:codigo/depositos")
-  listarDepositos(@Param("codigo") codigo: string) {
-    return this.repo.listarDepositosDaObra(codigo);
+  async listarDepositos(
+    @Param("codigo") codigo: string,
+    @UsuarioAtual() usuario: UsuarioAutenticado,
+  ) {
+    const res = await consultarDepositosDaObra(this.repo, this.obras, usuario, codigo);
+    if (res.tipo === "SemPermissao") throw new ForbiddenException(res);
+    return res.dados;
   }
 
   @Get("obras/:codigo/reservas-ativas")
-  listarReservasAtivas(@Param("codigo") codigo: string) {
-    return this.repo.listarReservasAtivasDaObra(codigo);
+  async listarReservasAtivas(
+    @Param("codigo") codigo: string,
+    @UsuarioAtual() usuario: UsuarioAutenticado,
+  ) {
+    const res = await consultarReservasAtivasDaObra(this.repo, this.obras, usuario, codigo);
+    if (res.tipo === "SemPermissao") throw new ForbiddenException(res);
+    return res.dados;
   }
 
   @Get("obras/:codigo/atividades")
@@ -120,13 +133,24 @@ export class MateriaisController {
     @UsuarioAtual() usuario: UsuarioAutenticado,
   ) {
     const res = await this.planejamento.consultarPlano(usuario, codigo);
+    if (res.tipo === "AcessoNegado") throw new ForbiddenException(res);
     if (res.tipo !== "PlanoDisponibilizado") return [];
     return extrairAtividadesDoPlano(res.plano);
   }
 
   @Get("obras/:codigo/transferencias-pendentes")
-  listarTransferenciasPendentes(@Param("codigo") codigo: string) {
-    return this.repo.listarTransferenciasPendentes(codigo);
+  async listarTransferenciasPendentes(
+    @Param("codigo") codigo: string,
+    @UsuarioAtual() usuario: UsuarioAutenticado,
+  ) {
+    const res = await consultarTransferenciasPendentesDaObra(
+      this.repo,
+      this.obras,
+      usuario,
+      codigo,
+    );
+    if (res.tipo === "SemPermissao") throw new ForbiddenException(res);
+    return res.dados;
   }
 
   @Post("entradas")

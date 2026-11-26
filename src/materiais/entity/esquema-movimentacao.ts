@@ -3,13 +3,28 @@ import { z } from "zod";
 export const TIPOS_MOVIMENTACAO = ["Entrada", "Saida", "Transferencia", "Ajuste"] as const;
 export type TipoMovimentacao = (typeof TIPOS_MOVIMENTACAO)[number];
 
+const QUANTIDADE_MINIMA = 0.0001;
+const QUANTIDADE_MAXIMA = 900_000_000_000;
+
+export function normalizarQuantidade(valor: number): number {
+  return Math.round(valor * 10_000) / 10_000;
+}
+
+export const esquemaQuantidade = z
+  .number({ message: "Informe uma quantidade numérica." })
+  .finite("Informe uma quantidade válida.")
+  .min(QUANTIDADE_MINIMA, "A quantidade deve ser de no mínimo 0,0001.")
+  .max(QUANTIDADE_MAXIMA, "A quantidade excede o limite permitido.")
+  .refine(
+    (valor) => Math.abs(Math.round(valor * 10_000) - valor * 10_000) < 1e-7,
+    "A quantidade deve ter no máximo 4 casas decimais.",
+  );
+
 export const esquemaRegistrarEntrada = z.object({
   obraCodigo: z.string().trim().min(1, "Selecione uma obra.").max(20),
   depositoId: z.string().uuid("Selecione um depósito válido."),
   materialId: z.string().uuid("Selecione um material válido."),
-  quantidade: z
-    .number({ message: "Informe uma quantidade numérica." })
-    .positive("A quantidade deve ser maior que zero."),
+  quantidade: esquemaQuantidade,
   observacao: z.string().trim().max(500).optional(),
 });
 
@@ -21,9 +36,7 @@ export const esquemaRegistrarSaida = z.object({
   materialId: z.string().uuid("Selecione um material válido."),
   atividadeId: z.string().uuid("Selecione uma atividade vinculada à saída."),
   reservaId: z.union([z.string().uuid("Reserva inválida."), z.literal("")]).optional(),
-  quantidade: z
-    .number({ message: "Informe uma quantidade numérica." })
-    .positive("A quantidade deve ser maior que zero."),
+  quantidade: esquemaQuantidade,
   observacao: z.string().trim().max(500).optional(),
 });
 
@@ -35,9 +48,7 @@ export const esquemaRegistrarTransferencia = z
     depositoOrigemId: z.string().uuid("Selecione o depósito de origem."),
     depositoDestinoId: z.string().uuid("Selecione o depósito de destino."),
     materialId: z.string().uuid("Selecione um material válido."),
-    quantidade: z
-      .number({ message: "Informe uma quantidade numérica." })
-      .positive("A quantidade deve ser maior que zero."),
+    quantidade: esquemaQuantidade,
     observacao: z.string().trim().max(500).optional(),
   })
   .refine((dados) => dados.depositoOrigemId !== dados.depositoDestinoId, {
@@ -58,7 +69,7 @@ export function calcularSaldoDisponivel(
   saldoFisico: number,
   quantidadeReservadaAtiva: number,
 ): number {
-  return Number((saldoFisico - quantidadeReservadaAtiva).toFixed(3));
+  return normalizarQuantidade(saldoFisico - quantidadeReservadaAtiva);
 }
 
 /** Regra pura (RF-MAT-06 / RF-MAT-09): saldo remanescente de uma reserva. */
@@ -66,5 +77,5 @@ export function calcularSaldoReserva(
   quantidadeReservada: number,
   quantidadeAtendida: number,
 ): number {
-  return Number((quantidadeReservada - quantidadeAtendida).toFixed(3));
+  return normalizarQuantidade(quantidadeReservada - quantidadeAtendida);
 }

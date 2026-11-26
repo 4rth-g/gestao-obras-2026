@@ -2,6 +2,7 @@ import { describe, expect, it } from "@jest/globals";
 import type { UsuarioAutenticado } from "../../compartilhado/usuario.ts";
 import type { ConsultaObrasPlanejamento, ContextoObraPlanejamento } from "../../obras/api.ts";
 import { calcularSaldoDisponivel } from "../entity/esquema-movimentacao.ts";
+import { Transferencia } from "../entity/transferencia.ts";
 import type { ConsultaPlanejamento } from "./fonte-planejamento.ts";
 import type {
   EventoSaidaMaterialOrcamento,
@@ -9,6 +10,9 @@ import type {
 } from "./integracao-orcamento.ts";
 import {
   confirmarRecebimentoTransferencia,
+  consultarDepositosDaObra,
+  consultarReservasAtivasDaObra,
+  consultarTransferenciasPendentesDaObra,
   registrarEntradaMaterial,
   registrarSaidaMaterial,
   registrarTransferenciaMaterial,
@@ -22,27 +26,38 @@ const MOV_1 = "44444444-4444-4444-8444-444444444444";
 const ATIV_1 = "55555555-5555-4555-8555-555555555555";
 const RES_1 = "66666666-6666-4666-8666-666666666666";
 
-const usuarioAlmoxarife: UsuarioAutenticado = {
+const usuarioPadrao: UsuarioAutenticado = {
   id: "user-1",
-  nome: "Almoxarife",
-  email: "almox@obra.com",
+  nome: "Operador",
+  email: "op@obra.com",
   perfis: ["padrao"],
 };
 
 function criarContextoObra(
-  situacao: ContextoObraPlanejamento["situacao"] = "Em execução",
-  papeis: ContextoObraPlanejamento["papeis"] = ["Integrante da equipe"],
+  opcoes: {
+    situacao?: ContextoObraPlanejamento["situacao"];
+    papeis?: ContextoObraPlanejamento["papeis"];
+    gestor?: boolean;
+    administrador?: boolean;
+    semVinculo?: boolean;
+  } = {},
 ): ConsultaObrasPlanejamento {
   return {
-    async consultarContexto() {
+    async consultarContexto(codigo) {
+      if (opcoes.semVinculo) return undefined;
       return {
-        codigo: "OBR-0001",
+        codigo,
         nome: "Obra Teste",
         inicioPrevisto: "2026-01-01",
         terminoPrevisto: "2026-12-31",
-        situacao,
-        usuario: { id: "user-1", ativo: true, administrador: false, gestor: false },
-        papeis,
+        situacao: opcoes.situacao ?? "Em execução",
+        usuario: {
+          id: "user-1",
+          ativo: true,
+          administrador: opcoes.administrador ?? false,
+          gestor: opcoes.gestor ?? false,
+        },
+        papeis: opcoes.papeis ?? ["Integrante da equipe"],
       };
     },
     async listarContextos() {
@@ -70,6 +85,7 @@ function criarPlanejamentoFake(atividadeExiste = true): ConsultaPlanejamento {
 function criarRepoFake(
   saldoFisicoInicial = 100,
   reservadaInicial = 40,
+  obraTransferencia = "OBR-0001",
 ): RepositorioMateriais & {
   saldoFisico: number;
   saldoDestino: number;
@@ -87,8 +103,8 @@ function criarRepoFake(
     async listarMateriaisAtivos() {
       return [];
     },
-    async listarDepositosDaObra() {
-      return [];
+    async listarDepositosDaObra(obraCodigo: string) {
+      return [{ id: DEP_1, obraCodigo, nome: "Central", ativo: true }];
     },
     async listarReservasAtivasDaObra() {
       return [];
@@ -146,8 +162,20 @@ function criarRepoFake(
       estado.saldoFisico -= dados.quantidade;
       return { id: MOV_1 };
     },
-    async confirmarRecebimentoTransferencia() {
-      if (estado.confirmada) return { erro: "JaConfirmada" as const };
+    async confirmarRecebimentoTransferencia(obraCodigo: string, _dados: unknown, userId: string) {
+      const transf = new Transferencia({
+        id: MOV_1,
+        obraCodigo: obraTransferencia,
+        materialId: MAT_1,
+        depositoOrigemId: DEP_1,
+        depositoDestinoId: DEP_2,
+        quantidade: 20,
+        confirmadaRecebimento: estado.confirmada,
+        confirmadaPorId: null,
+        confirmadaEm: null,
+      });
+      const res = transf.confirmarRecebimento(obraCodigo, userId);
+      if (!res.ok) return { erro: res.erro };
       estado.confirmada = true;
       estado.saldoDestino += 20;
       return { ok: true as const };
@@ -156,21 +184,55 @@ function criarRepoFake(
   return estado;
 }
 
-describe("UC-MAT-01 e UC-MAT-02: Movimentações de materiais", () => {
-  it("registra entrada de material e incrementa saldo", async () => {
+describe("UC-MAT-01 e UC-MAT-02: Movimentações, autorização e regras de estoque", () => {
+  it("RF-OBR-36: rejeita papel 'Gestor da obra' sem perfil global Gestor", async () => {
     const repo = criarRepoFake(10, 0);
-    const res = await registrarEntradaMaterial(repo, criarContextoObra(), usuarioAlmoxarife, {
+    const semPerfilGestor = criarContextoObra({
+      papeis: ["Gestor da obra"],
+      gestor: false,
+      administrador: false,
+    });
+
+    const res = await registrarEntradaMaterial(repo, semPerfilGestor, usuarioPadrao, {
       obraCodigo: "OBR-0001",
       depositoId: DEP_1,
       materialId: MAT_1,
-      quantidade: 30,
+      quantidade: 10,
     });
-    expect(res).toEqual({ tipo: "Registrada", id: MOV_1 });
-    expect(repo.saldoFisico).toBe(40);
+    expect(res).toEqual({ tipo: "SemPermissao" });
+  });
+
+  it("bloqueia consultas GET sem vínculo ou com vínculo revogado", async () => {
+    const repo = criarRepoFake();
+    const semVinculo = criarContextoObra({ semVinculo: true });
+    const revogado = criarContextoObra({ papeis: [] });
+
+    expect(await consultarDepositosDaObra(repo, semVinculo, usuarioPadrao, "OBR-0001")).toEqual({
+      tipo: "SemPermissao",
+    });
+    expect(await consultarReservasAtivasDaObra(repo, revogado, usuarioPadrao, "OBR-0001")).toEqual({
+      tipo: "SemPermissao",
+    });
+    expect(
+      await consultarTransferenciasPendentesDaObra(repo, revogado, usuarioPadrao, "OBR-0001"),
+    ).toEqual({ tipo: "SemPermissao" });
+  });
+
+  it("impede confirmar transferência de outra Obra usando rota autorizada", async () => {
+    const repo = criarRepoFake(50, 0, "OBR-0002");
+    const res = await confirmarRecebimentoTransferencia(
+      repo,
+      criarContextoObra(),
+      usuarioPadrao,
+      "OBR-0001",
+      { movimentacaoId: MOV_1 },
+    );
+
+    expect(res.tipo).toBe("RegraNegocio");
+    expect(repo.confirmada).toBe(false);
   });
 
   it("rejeita saída sem reserva quando quantidade excede saldo disponível (RF-MAT-06)", async () => {
-    // Saldo físico = 100, reservada = 40 -> saldo disponível = 60
     const repo = criarRepoFake(100, 40);
     const eventos: EventoSaidaMaterialOrcamento[] = [];
     const orcamento: PublicadorSaidaOrcamento = {
@@ -184,7 +246,7 @@ describe("UC-MAT-01 e UC-MAT-02: Movimentações de materiais", () => {
       criarContextoObra(),
       criarPlanejamentoFake(true),
       orcamento,
-      usuarioAlmoxarife,
+      usuarioPadrao,
       {
         obraCodigo: "OBR-0001",
         depositoId: DEP_1,
@@ -199,7 +261,6 @@ describe("UC-MAT-01 e UC-MAT-02: Movimentações de materiais", () => {
   });
 
   it("registra saída com reserva deduzindo da reserva sem alterar saldo disponível e notifica Orçamento (RF-MAT-09 e RF-MAT-11)", async () => {
-    // Saldo físico = 100, reservada = 40 -> saldo disponível inicial = 60
     const repo = criarRepoFake(100, 40);
     const eventos: EventoSaidaMaterialOrcamento[] = [];
     const orcamento: PublicadorSaidaOrcamento = {
@@ -213,7 +274,7 @@ describe("UC-MAT-01 e UC-MAT-02: Movimentações de materiais", () => {
       criarContextoObra(),
       criarPlanejamentoFake(true),
       orcamento,
-      usuarioAlmoxarife,
+      usuarioPadrao,
       {
         obraCodigo: "OBR-0001",
         depositoId: DEP_1,
@@ -227,9 +288,7 @@ describe("UC-MAT-01 e UC-MAT-02: Movimentações de materiais", () => {
     expect(res).toEqual({ tipo: "Registrada", id: MOV_1 });
     expect(repo.saldoFisico).toBe(85);
     expect(repo.reservaAtendida).toBe(15);
-    // Saldo disponível permanece 60 (85 físico - 25 ainda reservado)
     expect(await repo.consultarSaldoDisponivel(DEP_1, MAT_1)).toBe(60);
-    // Evento publicado para Orçamento
     expect(eventos).toEqual([
       {
         movimentacaoId: MOV_1,
@@ -242,21 +301,16 @@ describe("UC-MAT-01 e UC-MAT-02: Movimentações de materiais", () => {
     ]);
   });
 
-  it("efetiva transferência no destino somente após confirmação de recebimento (RF-MAT-08)", async () => {
-    const repo = criarRepoFake(50, 0);
+  it("efetiva transferência na mesma Obra somente após confirmação de recebimento", async () => {
+    const repo = criarRepoFake(50, 0, "OBR-0001");
 
-    const envio = await registrarTransferenciaMaterial(
-      repo,
-      criarContextoObra(),
-      usuarioAlmoxarife,
-      {
-        obraCodigo: "OBR-0001",
-        depositoOrigemId: DEP_1,
-        depositoDestinoId: DEP_2,
-        materialId: MAT_1,
-        quantidade: 20,
-      },
-    );
+    const envio = await registrarTransferenciaMaterial(repo, criarContextoObra(), usuarioPadrao, {
+      obraCodigo: "OBR-0001",
+      depositoOrigemId: DEP_1,
+      depositoDestinoId: DEP_2,
+      materialId: MAT_1,
+      quantidade: 20,
+    });
     expect(envio).toEqual({ tipo: "Registrada", id: MOV_1 });
     expect(repo.saldoFisico).toBe(30);
     expect(repo.saldoDestino).toBe(0);
@@ -264,7 +318,7 @@ describe("UC-MAT-01 e UC-MAT-02: Movimentações de materiais", () => {
     const conf = await confirmarRecebimentoTransferencia(
       repo,
       criarContextoObra(),
-      usuarioAlmoxarife,
+      usuarioPadrao,
       "OBR-0001",
       { movimentacaoId: MOV_1 },
     );

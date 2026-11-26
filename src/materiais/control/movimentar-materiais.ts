@@ -7,10 +7,16 @@ import {
   esquemaRegistrarEntrada,
   esquemaRegistrarSaida,
   esquemaRegistrarTransferencia,
+  normalizarQuantidade,
 } from "../entity/esquema-movimentacao.ts";
 import type { ConsultaPlanejamento } from "./fonte-planejamento.ts";
 import type { PublicadorSaidaOrcamento } from "./integracao-orcamento.ts";
-import type { RepositorioMateriais } from "./repositorio-materiais.ts";
+import type {
+  RepositorioMateriais,
+  ResumoDeposito,
+  ResumoReserva,
+  TransferenciaPendente,
+} from "./repositorio-materiais.ts";
 
 export type ResultadoMovimentacao =
   | { tipo: "Registrada"; id: string }
@@ -21,17 +27,35 @@ export type ResultadoMovimentacao =
   | { tipo: "RegraNegocio"; mensagem: string }
   | { tipo: "FalhaAoGravar" };
 
-const SITUACOES_BLOQUEADAS = new Set(["Concluída", "Cancelada"]);
+export type ResultadoConsultaObra<T> = { tipo: "Autorizado"; dados: T } | { tipo: "SemPermissao" };
 
-function podeMovimentarNaObra(contexto: {
-  usuario: { ativo: boolean; administrador: boolean };
+const SITUACOES_BLOQUEADAS = new Set(["Concluída", "Cancelada"]);
+const PAPEIS_CONSULTA_OBRA = new Set([
+  "Integrante da equipe",
+  "Responsável técnico",
+  "Responsável financeiro",
+  "Cliente",
+]);
+
+/** RF-OBR-36: papel "Gestor da obra" só é válido com perfil global Gestor. */
+export function podeMovimentarNaObra(contexto: {
+  usuario: { ativo: boolean; gestor: boolean; administrador: boolean };
   papeis: readonly string[];
 }): boolean {
   if (!contexto.usuario.ativo) return false;
   if (contexto.usuario.administrador) return true;
-  return (
-    contexto.papeis.includes("Gestor da obra") || contexto.papeis.includes("Integrante da equipe")
-  );
+  if (contexto.papeis.includes("Gestor da obra") && contexto.usuario.gestor) return true;
+  return contexto.papeis.includes("Integrante da equipe");
+}
+
+export function podeConsultarMateriaisNaObra(contexto: {
+  usuario: { ativo: boolean; gestor: boolean; administrador: boolean };
+  papeis: readonly string[];
+}): boolean {
+  if (!contexto.usuario.ativo) return false;
+  if (contexto.usuario.administrador) return true;
+  if (contexto.papeis.includes("Gestor da obra") && contexto.usuario.gestor) return true;
+  return contexto.papeis.some((papel) => PAPEIS_CONSULTA_OBRA.has(papel));
 }
 
 function atividadeExisteNoPlano(plano: unknown, atividadeId: string): boolean {
@@ -69,6 +93,39 @@ function dataHojeISO(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
+export async function consultarDepositosDaObra(
+  repo: RepositorioMateriais,
+  obras: ConsultaObrasPlanejamento,
+  usuario: UsuarioAutenticado,
+  obraCodigo: string,
+): Promise<ResultadoConsultaObra<readonly ResumoDeposito[]>> {
+  const ctx = await obras.consultarContexto(obraCodigo, usuario, false);
+  if (!ctx || !podeConsultarMateriaisNaObra(ctx)) return { tipo: "SemPermissao" };
+  return { tipo: "Autorizado", dados: await repo.listarDepositosDaObra(obraCodigo) };
+}
+
+export async function consultarReservasAtivasDaObra(
+  repo: RepositorioMateriais,
+  obras: ConsultaObrasPlanejamento,
+  usuario: UsuarioAutenticado,
+  obraCodigo: string,
+): Promise<ResultadoConsultaObra<readonly ResumoReserva[]>> {
+  const ctx = await obras.consultarContexto(obraCodigo, usuario, false);
+  if (!ctx || !podeConsultarMateriaisNaObra(ctx)) return { tipo: "SemPermissao" };
+  return { tipo: "Autorizado", dados: await repo.listarReservasAtivasDaObra(obraCodigo) };
+}
+
+export async function consultarTransferenciasPendentesDaObra(
+  repo: RepositorioMateriais,
+  obras: ConsultaObrasPlanejamento,
+  usuario: UsuarioAutenticado,
+  obraCodigo: string,
+): Promise<ResultadoConsultaObra<readonly TransferenciaPendente[]>> {
+  const ctx = await obras.consultarContexto(obraCodigo, usuario, false);
+  if (!ctx || !podeConsultarMateriaisNaObra(ctx)) return { tipo: "SemPermissao" };
+  return { tipo: "Autorizado", dados: await repo.listarTransferenciasPendentes(obraCodigo) };
+}
+
 export async function registrarEntradaMaterial(
   repo: RepositorioMateriais,
   obras: ConsultaObrasPlanejamento,
@@ -79,7 +136,10 @@ export async function registrarEntradaMaterial(
   if (!validacao.success) {
     return { tipo: "CamposInvalidos", erros: paraErrosDeCampo(validacao.error) };
   }
-  const dados = validacao.data;
+  const dados = {
+    ...validacao.data,
+    quantidade: normalizarQuantidade(validacao.data.quantidade),
+  };
 
   try {
     return await repo.transacionar(async () => {
@@ -121,7 +181,10 @@ export async function registrarSaidaMaterial(
   if (!validacao.success) {
     return { tipo: "CamposInvalidos", erros: paraErrosDeCampo(validacao.error) };
   }
-  const dados = validacao.data;
+  const dados = {
+    ...validacao.data,
+    quantidade: normalizarQuantidade(validacao.data.quantidade),
+  };
   const reservaId = dados.reservaId && dados.reservaId.length > 0 ? dados.reservaId : undefined;
 
   try {
@@ -239,7 +302,10 @@ export async function registrarTransferenciaMaterial(
   if (!validacao.success) {
     return { tipo: "CamposInvalidos", erros: paraErrosDeCampo(validacao.error) };
   }
-  const dados = validacao.data;
+  const dados = {
+    ...validacao.data,
+    quantidade: normalizarQuantidade(validacao.data.quantidade),
+  };
 
   try {
     return await repo.transacionar(async () => {
@@ -307,15 +373,18 @@ export async function confirmarRecebimentoTransferencia(
         return { tipo: "ObraEncerrada", situacao: ctx.situacao };
       }
 
-      const res = await repo.confirmarRecebimentoTransferencia(validacao.data, usuario.id);
+      const res = await repo.confirmarRecebimentoTransferencia(
+        obraCodigo,
+        validacao.data,
+        usuario.id,
+      );
       if ("erro" in res) {
-        return {
-          tipo: "RegraNegocio",
-          mensagem:
-            res.erro === "JaConfirmada"
-              ? "Esta transferência já teve o recebimento confirmado."
-              : "Transferência não encontrada.",
-        };
+        const mensagens = {
+          JaConfirmada: "Esta transferência já teve o recebimento confirmado.",
+          OutraObra: "A transferência não pertence à obra informada.",
+          NaoEncontrada: "Transferência não encontrada.",
+        } as const;
+        return { tipo: "RegraNegocio", mensagem: mensagens[res.erro] };
       }
       return { tipo: "Confirmada", id: validacao.data.movimentacaoId };
     });
