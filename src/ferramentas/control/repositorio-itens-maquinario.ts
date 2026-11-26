@@ -1,4 +1,5 @@
-import type { DadosCadastroItemMaquinario } from "../entity/esquema-item-maquinario";
+import type { DadosCadastroItemMaquinario } from "../entity/esquema-item-maquinario.js";
+
 
 export const REPOSITORIO_ITENS_MAQUINARIO = Symbol("RepositorioItensMaquinario");
 
