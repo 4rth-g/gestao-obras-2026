@@ -5,6 +5,8 @@ import type {
   Fornecedor,
 } from "../entity/esquema-fornecedor.ts";
 
+export { CONSULTA_OBRAS_PLANEJAMENTO, type ConsultaObrasPlanejamento } from "../../obras/api.ts";
+
 export type ResumoPedidoFornecedor = {
   readonly id: string;
   readonly codigo: string;
@@ -15,6 +17,12 @@ export type ResumoPedidoFornecedor = {
   readonly valorTotalCentavos: number;
 };
 
+export class ErroDocumentoJaCadastrado extends Error {
+  constructor(readonly documento: string) {
+    super(`Documento já cadastrado: ${documento}`);
+  }
+}
+
 export const REPOSITORIO_FORNECEDORES = Symbol("RepositorioFornecedores");
 
 export interface RepositorioFornecedores {
@@ -23,5 +31,8 @@ export interface RepositorioFornecedores {
   buscarPorId(id: string): Promise<Fornecedor | null>;
   alterar(id: string, dados: DadosAlteracaoFornecedor): Promise<Fornecedor>;
   listar(): Promise<Fornecedor[]>;
-  listarPedidosDoFornecedor(fornecedorId: string): Promise<ResumoPedidoFornecedor[]>;
+  listarPedidosDoFornecedor(
+    fornecedorId: string,
+    obrasPermitidas?: readonly string[],
+  ): Promise<ResumoPedidoFornecedor[]>;
 }

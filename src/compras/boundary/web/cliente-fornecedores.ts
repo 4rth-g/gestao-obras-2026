@@ -52,6 +52,9 @@ export async function buscarHistoricoPedidos(
   fornecedorId: string,
 ): Promise<ResultadoHistoricoFornecedor> {
   const resposta = await requisitar(`${BASE}/${encodeURIComponent(fornecedorId)}/pedidos`);
+  if (resposta.status === 401 || resposta.status === 403) {
+    return { tipo: "SemPermissao" };
+  }
   if (resposta.status === 404) {
     return { tipo: "NaoEncontrado" };
   }

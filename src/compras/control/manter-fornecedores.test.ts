@@ -5,14 +5,17 @@ import {
   alterarFornecedor,
   cadastrarFornecedor,
   consultarHistoricoPedidosFornecedor,
+  listarFornecedores,
 } from "./manter-fornecedores.ts";
-import type {
-  RepositorioFornecedores,
-  ResumoPedidoFornecedor,
+import {
+  ErroDocumentoJaCadastrado,
+  type ConsultaObrasPlanejamento,
+  type RepositorioFornecedores,
+  type ResumoPedidoFornecedor,
 } from "./repositorio-fornecedores.ts";
 
-function criarRepositorioEmMemoria(
-  pedidosIniciais: ResumoPedidoFornecedor[] = [],
+function criarRepositorio(
+  pedidosIniciais: readonly ResumoPedidoFornecedor[] = [],
 ): RepositorioFornecedores {
   const itens: Fornecedor[] = [];
 
@@ -24,10 +27,10 @@ function criarRepositorioEmMemoria(
         nome: dados.nome,
         tipoPessoa: dados.tipoPessoa,
         documento: dados.documento,
-        telefone: dados.telefone,
-        email: dados.email,
+        ...(dados.telefone ? { telefone: dados.telefone } : {}),
+        ...(dados.email ? { email: dados.email } : {}),
         ativo: true,
-        criadoEm: "2026-11-25T10:00:00.000Z",
+        criadoEm: "2026-11-26T00:00:00.000Z",
       };
       itens.push(novo);
       return novo;
@@ -36,82 +39,136 @@ function criarRepositorioEmMemoria(
     alterar: async (id, dados) => {
       const idx = itens.findIndex((f) => f.id === id);
       const atual = itens[idx];
-      if (!atual) {
-        throw new Error(`Fornecedor ${id} não encontrado`);
-      }
+      if (!atual) throw new Error("Fornecedor não encontrado");
       const atualizado: Fornecedor = {
-        ...atual,
+        id: atual.id,
         nome: dados.nome,
-        telefone: dados.telefone,
-        email: dados.email,
+        tipoPessoa: atual.tipoPessoa,
+        documento: atual.documento,
+        ...(dados.telefone ? { telefone: dados.telefone } : {}),
+        ...(dados.email ? { email: dados.email } : {}),
         ativo: dados.ativo,
+        criadoEm: atual.criadoEm,
       };
       itens[idx] = atualizado;
       return atualizado;
     },
     listar: async () => [...itens],
-    listarPedidosDoFornecedor: async () => pedidosIniciais,
+    listarPedidosDoFornecedor: async (_fornecedorId, obrasPermitidas) =>
+      obrasPermitidas
+        ? pedidosIniciais.filter((p) => obrasPermitidas.includes(p.obraId))
+        : [...pedidosIniciais],
   };
 }
 
-const gestorAtivo: UsuarioAutenticado = {
-  id: "usr-1",
+function criarConsultaObras(
+  vinculosPorUsuario: Record<
+    string,
+    readonly { codigo: string; papeis: readonly ("Gestor da obra" | "Cliente")[] }[]
+  > = {},
+): ConsultaObrasPlanejamento {
+  return {
+    consultarContexto: async () => undefined,
+    listarContextos: async (usuario) =>
+      (vinculosPorUsuario[usuario.id] ?? []).map((v) => ({
+        codigo: v.codigo,
+        nome: `Obra ${v.codigo}`,
+        inicioPrevisto: "2026-01-01",
+        terminoPrevisto: "2026-12-31",
+        situacao: "Em execução" as const,
+        usuario: {
+          id: usuario.id,
+          ativo: true,
+          administrador: usuario.perfis.includes("administrador"),
+          gestor: usuario.perfis.includes("gestor"),
+        },
+        papeis: v.papeis,
+      })),
+  };
+}
+
+const gestor: UsuarioAutenticado = {
+  id: "usr-gestor",
   nome: "João Vitor",
-  email: "joao@obra.test",
+  email: "gestor@obra.test",
   perfis: ["gestor"],
 };
 
-const usuarioPadrao: UsuarioAutenticado = {
-  id: "usr-2",
-  nome: "Engenheiro Obra",
-  email: "eng@obra.test",
+const administrador: UsuarioAutenticado = {
+  id: "usr-admin",
+  nome: "Admin",
+  email: "admin@obra.test",
+  perfis: ["administrador"],
+};
+
+const padrao: UsuarioAutenticado = {
+  id: "usr-padrao",
+  nome: "Integrante",
+  email: "padrao@obra.test",
   perfis: ["padrao"],
 };
 
-describe("UC-COM-03 Manter Fornecedores", () => {
-  it("cadastra fornecedor válido com situação ativa", async () => {
-    const repo = criarRepositorioEmMemoria();
+describe("manter-fornecedores (UC-COM-03)", () => {
+  it("cadastra fornecedor ativo com documento normalizado e lista", async () => {
+    const repo = criarRepositorio();
 
-    const resultado = await cadastrarFornecedor(repo, gestorAtivo, {
+    const resultado = await cadastrarFornecedor(repo, gestor, {
       nome: "Construmax Materiais Ltda",
       tipoPessoa: "JURIDICA",
       documento: "11.222.333/0001-81",
-      email: "contato@construmax.com.br",
+      telefone: "(79) 99999-0000",
+      email: "contato@construmax.test",
     });
 
     expect(resultado.tipo).toBe("Sucesso");
     if (resultado.tipo === "Sucesso") {
-      expect(resultado.fornecedor.ativo).toBe(true);
       expect(resultado.fornecedor.documento).toBe("11222333000181");
+      expect(resultado.fornecedor.ativo).toBe(true);
     }
+
+    const lista = await listarFornecedores(repo);
+    expect(lista).toHaveLength(1);
   });
 
-  it("rejeita cadastro de usuário sem perfil Gestor ou Administrador", async () => {
-    const repo = criarRepositorioEmMemoria();
+  it("rejeita cadastro ou alteração para perfil sem permissão", async () => {
+    const repo = criarRepositorio();
 
-    const resultado = await cadastrarFornecedor(repo, usuarioPadrao, {
-      nome: "Construmax Materiais Ltda",
-      tipoPessoa: "JURIDICA",
-      documento: "11.222.333/0001-81",
-    });
-
-    expect(resultado).toEqual({ tipo: "SemPermissao" });
-  });
-
-  it("rejeita documento já cadastrado (mesmo se enviado com máscara diferente)", async () => {
-    const repo = criarRepositorioEmMemoria();
-
-    await cadastrarFornecedor(repo, gestorAtivo, {
-      nome: "Fornecedor Original",
-      tipoPessoa: "JURIDICA",
-      documento: "11.222.333/0001-81",
-    });
-
-    const duplicado = await cadastrarFornecedor(repo, gestorAtivo, {
-      nome: "Outro Nome",
+    const cadastro = await cadastrarFornecedor(repo, padrao, {
+      nome: "Construmax Ltda",
       tipoPessoa: "JURIDICA",
       documento: "11222333000181",
     });
+    expect(cadastro).toEqual({ tipo: "SemPermissao" });
+
+    const alteracao = await alterarFornecedor(repo, padrao, "forn-1", {
+      nome: "Novo Nome",
+      ativo: false,
+    });
+    expect(alteracao).toEqual({ tipo: "SemPermissao" });
+  });
+
+  it("rejeita campos inválidos no cadastro", async () => {
+    const repo = criarRepositorio();
+
+    const resultado = await cadastrarFornecedor(repo, gestor, {
+      nome: "A",
+      tipoPessoa: "FISICA",
+      documento: "123",
+    });
+
+    expect(resultado.tipo).toBe("CamposInvalidos");
+  });
+
+  it("rejeita documento já cadastrado na verificação inicial", async () => {
+    const repo = criarRepositorio();
+    const dados = {
+      nome: "Construmax Ltda",
+      tipoPessoa: "JURIDICA",
+      documento: "11.222.333/0001-81",
+    };
+
+    await cadastrarFornecedor(repo, gestor, dados);
+    const duplicado = await cadastrarFornecedor(repo, administrador, dados);
 
     expect(duplicado).toEqual({
       tipo: "DocumentoJaCadastrado",
@@ -119,58 +176,165 @@ describe("UC-COM-03 Manter Fornecedores", () => {
     });
   });
 
-  it("altera dados cadastrais e inativa fornecedor mantendo documento original", async () => {
-    const repo = criarRepositorioEmMemoria();
-    const criado = await cadastrarFornecedor(repo, gestorAtivo, {
-      nome: "Areia & Brita SE",
+  it("trata violação concorrente de unicidade (ErroDocumentoJaCadastrado) como DocumentoJaCadastrado", async () => {
+    const repo = criarRepositorio();
+    repo.cadastrar = async (dados) => {
+      throw new ErroDocumentoJaCadastrado(dados.documento);
+    };
+
+    const resultado = await cadastrarFornecedor(repo, gestor, {
+      nome: "Construmax Ltda",
       tipoPessoa: "JURIDICA",
-      documento: "11222333000181",
+      documento: "11.222.333/0001-81",
     });
 
-    expect(criado.tipo).toBe("Sucesso");
-    if (criado.tipo !== "Sucesso") return;
+    expect(resultado).toEqual({
+      tipo: "DocumentoJaCadastrado",
+      documento: "11222333000181",
+    });
+  });
 
-    const alterado = await alterarFornecedor(repo, gestorAtivo, criado.fornecedor.id, {
-      nome: "Areia & Brita Sergipe Ltda",
-      telefone: "(79) 3222-1111",
+  it("altera e inativa fornecedor preservando o documento", async () => {
+    const repo = criarRepositorio();
+    const cadastro = await cadastrarFornecedor(repo, gestor, {
+      nome: "Construmax Ltda",
+      tipoPessoa: "JURIDICA",
+      documento: "11.222.333/0001-81",
+    });
+    if (cadastro.tipo !== "Sucesso") throw new Error("Falha ao preparar fornecedor");
+
+    const alterado = await alterarFornecedor(repo, administrador, cadastro.fornecedor.id, {
+      nome: "Construmax Materiais S/A",
+      telefone: "(79) 98888-1111",
       ativo: false,
     });
 
     expect(alterado.tipo).toBe("Sucesso");
     if (alterado.tipo === "Sucesso") {
-      expect(alterado.fornecedor.nome).toBe("Areia & Brita Sergipe Ltda");
+      expect(alterado.fornecedor.nome).toBe("Construmax Materiais S/A");
       expect(alterado.fornecedor.ativo).toBe(false);
       expect(alterado.fornecedor.documento).toBe("11222333000181");
     }
   });
 
-  it("retorna o histórico de pedidos do fornecedor", async () => {
+  it("retorna NaoEncontrado ao alterar ou consultar histórico de fornecedor inexistente", async () => {
+    const repo = criarRepositorio();
+
+    expect(
+      await alterarFornecedor(repo, gestor, "id-inexistente", {
+        nome: "Outro Nome",
+        ativo: true,
+      }),
+    ).toEqual({ tipo: "NaoEncontrado" });
+
+    expect(
+      await consultarHistoricoPedidosFornecedor(
+        repo,
+        criarConsultaObras(),
+        gestor,
+        "id-inexistente",
+      ),
+    ).toEqual({ tipo: "NaoEncontrado" });
+  });
+
+  it("autoriza histórico de pedidos conforme Tabela 91 (recusa Padrão/Cliente, filtra Gestor da obra e libera Gestor/Administrador)", async () => {
     const pedidos: ResumoPedidoFornecedor[] = [
       {
         id: "ped-1",
         codigo: "PC-2026-000001",
-        obraId: "obra-1",
+        obraId: "OBR-00001",
         situacao: "APROVADO",
         dataEmissao: "2026-11-20",
         prazoEntrega: "2026-11-30",
         valorTotalCentavos: 150000,
       },
+      {
+        id: "ped-2",
+        codigo: "PC-2026-000002",
+        obraId: "OBR-00002",
+        situacao: "PENDENTE",
+        dataEmissao: "2026-11-21",
+        prazoEntrega: "2026-12-05",
+        valorTotalCentavos: 200000,
+      },
     ];
-    const repo = criarRepositorioEmMemoria(pedidos);
-    const criado = await cadastrarFornecedor(repo, gestorAtivo, {
-      nome: "Ferragens Aracaju",
+
+    const repo = criarRepositorio(pedidos);
+    const cadastro = await cadastrarFornecedor(repo, gestor, {
+      nome: "Construmax Ltda",
       tipoPessoa: "JURIDICA",
-      documento: "11222333000181",
+      documento: "11.222.333/0001-81",
+    });
+    if (cadastro.tipo !== "Sucesso") throw new Error("Falha ao preparar fornecedor");
+
+    const cliente: UsuarioAutenticado = {
+      id: "usr-cliente",
+      nome: "Cliente",
+      email: "cliente@obra.test",
+      perfis: ["padrao"],
+    };
+    const gestorDaObra: UsuarioAutenticado = {
+      id: "usr-gestor-obra",
+      nome: "Gestor da Obra 1",
+      email: "gestor1@obra.test",
+      perfis: ["padrao"],
+    };
+
+    const consultaObras = criarConsultaObras({
+      [cliente.id]: [{ codigo: "OBR-00001", papeis: ["Cliente"] }],
+      [gestorDaObra.id]: [{ codigo: "OBR-00001", papeis: ["Gestor da obra"] }],
     });
 
-    if (criado.tipo !== "Sucesso") throw new Error("Falha inesperada");
+    expect(
+      await consultarHistoricoPedidosFornecedor(
+        repo,
+        consultaObras,
+        padrao,
+        cadastro.fornecedor.id,
+      ),
+    ).toEqual({ tipo: "SemPermissao" });
 
-    const historico = await consultarHistoricoPedidosFornecedor(repo, criado.fornecedor.id);
+    expect(
+      await consultarHistoricoPedidosFornecedor(
+        repo,
+        consultaObras,
+        cliente,
+        cadastro.fornecedor.id,
+      ),
+    ).toEqual({ tipo: "SemPermissao" });
 
-    expect(historico.tipo).toBe("Sucesso");
-    if (historico.tipo === "Sucesso") {
-      expect(historico.pedidos).toHaveLength(1);
-      expect(historico.pedidos[0]?.codigo).toBe("PC-2026-000001");
+    const visaoGestorObra = await consultarHistoricoPedidosFornecedor(
+      repo,
+      consultaObras,
+      gestorDaObra,
+      cadastro.fornecedor.id,
+    );
+    expect(visaoGestorObra.tipo).toBe("Sucesso");
+    if (visaoGestorObra.tipo === "Sucesso") {
+      expect(visaoGestorObra.pedidos).toHaveLength(1);
+      expect(visaoGestorObra.pedidos[0]?.obraId).toBe("OBR-00001");
+    }
+
+    const visaoGestorGlobal = await consultarHistoricoPedidosFornecedor(
+      repo,
+      consultaObras,
+      gestor,
+      cadastro.fornecedor.id,
+    );
+    expect(visaoGestorGlobal.tipo).toBe("Sucesso");
+    if (visaoGestorGlobal.tipo === "Sucesso") {
+      expect(visaoGestorGlobal.pedidos).toHaveLength(2);
+    }
+
+    const visaoAdmin = await consultarHistoricoPedidosFornecedor(
+      repo,
+      consultaObras,
+      administrador,
+      cadastro.fornecedor.id,
+    );
+    expect(visaoAdmin.tipo).toBe("Sucesso");
+    if (visaoAdmin.tipo === "Sucesso") {
+      expect(visaoAdmin.pedidos).toHaveLength(2);
     }
   });
 });

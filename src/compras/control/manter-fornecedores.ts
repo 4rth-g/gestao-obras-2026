@@ -5,9 +5,11 @@ import {
   esquemaCadastroFornecedor,
   type Fornecedor,
 } from "../entity/esquema-fornecedor.ts";
-import type {
-  RepositorioFornecedores,
-  ResumoPedidoFornecedor,
+import {
+  ErroDocumentoJaCadastrado,
+  type ConsultaObrasPlanejamento,
+  type RepositorioFornecedores,
+  type ResumoPedidoFornecedor,
 } from "./repositorio-fornecedores.ts";
 
 export type ResultadoFornecedor =
@@ -24,6 +26,7 @@ export type ResultadoHistoricoFornecedor =
       readonly fornecedor: Fornecedor;
       readonly pedidos: readonly ResumoPedidoFornecedor[];
     }
+  | { readonly tipo: "SemPermissao" }
   | { readonly tipo: "NaoEncontrado" };
 
 function podeGerenciarFornecedores(usuario: UsuarioAutenticado): boolean {
@@ -55,7 +58,10 @@ export async function cadastrarFornecedor(
   try {
     const fornecedor = await repositorio.cadastrar(dados);
     return { tipo: "Sucesso", fornecedor };
-  } catch {
+  } catch (erro) {
+    if (erro instanceof ErroDocumentoJaCadastrado) {
+      return { tipo: "DocumentoJaCadastrado", documento: erro.documento };
+    }
     return { tipo: "FalhaAoGravar" };
   }
 }
@@ -99,13 +105,29 @@ export async function listarFornecedores(
 
 export async function consultarHistoricoPedidosFornecedor(
   repositorio: RepositorioFornecedores,
+  consultaObras: ConsultaObrasPlanejamento,
+  usuario: UsuarioAutenticado,
   fornecedorId: string,
 ): Promise<ResultadoHistoricoFornecedor> {
+  let obrasPermitidas: readonly string[] | undefined;
+
+  if (!podeGerenciarFornecedores(usuario)) {
+    const contextos = await consultaObras.listarContextos(usuario);
+    const obrasComoGestor = contextos
+      .filter((contexto) => contexto.papeis.includes("Gestor da obra"))
+      .map((contexto) => contexto.codigo);
+
+    if (obrasComoGestor.length === 0) {
+      return { tipo: "SemPermissao" };
+    }
+    obrasPermitidas = obrasComoGestor;
+  }
+
   const fornecedor = await repositorio.buscarPorId(fornecedorId);
   if (!fornecedor) {
     return { tipo: "NaoEncontrado" };
   }
 
-  const pedidos = await repositorio.listarPedidosDoFornecedor(fornecedorId);
+  const pedidos = await repositorio.listarPedidosDoFornecedor(fornecedorId, obrasPermitidas);
   return { tipo: "Sucesso", fornecedor, pedidos };
 }

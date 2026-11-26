@@ -65,7 +65,15 @@ export function PaginaFornecedores() {
 
   async function cadastrar(dados: DadosCadastroFornecedor) {
     setAviso(null);
-    const r = await cadastro.mutateAsync(dados);
+    let r: Awaited<ReturnType<typeof enviarCadastroFornecedor>>;
+    try {
+      r = await cadastro.mutateAsync(dados);
+    } catch {
+      setAviso(
+        "Não foi possível comunicar com o servidor. Os dados foram mantidos; tente novamente.",
+      );
+      return;
+    }
     switch (r.tipo) {
       case "Sucesso":
         setAviso(`Fornecedor "${r.fornecedor.nome}" cadastrado.`);
@@ -108,7 +116,15 @@ export function PaginaFornecedores() {
   async function salvarAlteracao(dados: DadosAlteracaoFornecedor) {
     if (!emEdicao) return;
     setAviso(null);
-    const r = await alteracao.mutateAsync({ id: emEdicao.id, dados });
+    let r: Awaited<ReturnType<typeof enviarAlteracaoFornecedor>>;
+    try {
+      r = await alteracao.mutateAsync({ id: emEdicao.id, dados });
+    } catch {
+      setAviso(
+        "Não foi possível comunicar com o servidor. Os dados foram mantidos; tente novamente.",
+      );
+      return;
+    }
     switch (r.tipo) {
       case "Sucesso":
         setAviso(`Fornecedor "${r.fornecedor.nome}" atualizado.`);
@@ -250,6 +266,12 @@ export function PaginaFornecedores() {
           )}
           {historico.data?.tipo === "NaoEncontrado" && (
             <p role="alert">Fornecedor não encontrado.</p>
+          )}
+          {historico.data?.tipo === "SemPermissao" && (
+            <p role="alert">
+              Seu perfil de acesso não permite consultar o histórico de pedidos (exige Gestor,
+              Administrador ou vínculo ativo de Gestor da obra).
+            </p>
           )}
           {historico.data?.tipo === "Sucesso" && (
             <>

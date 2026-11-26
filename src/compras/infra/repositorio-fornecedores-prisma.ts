@@ -1,8 +1,9 @@
 import { Injectable } from "@nestjs/common";
 import { PrismaService } from "../../servidor/prisma.service.ts";
-import type {
-  RepositorioFornecedores,
-  ResumoPedidoFornecedor,
+import {
+  ErroDocumentoJaCadastrado,
+  type RepositorioFornecedores,
+  type ResumoPedidoFornecedor,
 } from "../control/repositorio-fornecedores.ts";
 import type {
   DadosAlteracaoFornecedor,
@@ -12,6 +13,15 @@ import type {
 } from "../entity/esquema-fornecedor.ts";
 
 const paraIso = (data: Date) => data.toISOString().slice(0, 10);
+
+function ehViolacaoUnicidadePrisma(erro: unknown): boolean {
+  return (
+    typeof erro === "object" &&
+    erro !== null &&
+    "code" in erro &&
+    (erro as { code?: unknown }).code === "P2002"
+  );
+}
 
 type LinhaFornecedor = {
   id: string;
@@ -47,17 +57,24 @@ export class RepositorioFornecedoresPrisma implements RepositorioFornecedores {
   }
 
   async cadastrar(dados: DadosCadastroFornecedor): Promise<Fornecedor> {
-    const criado = await this.prisma.cliente.fornecedor.create({
-      data: {
-        nome: dados.nome,
-        tipoPessoa: dados.tipoPessoa,
-        documento: dados.documento,
-        telefone: dados.telefone ?? null,
-        email: dados.email ?? null,
-        ativo: true,
-      },
-    });
-    return mapearFornecedor(criado);
+    try {
+      const criado = await this.prisma.cliente.fornecedor.create({
+        data: {
+          nome: dados.nome,
+          tipoPessoa: dados.tipoPessoa,
+          documento: dados.documento,
+          telefone: dados.telefone ?? null,
+          email: dados.email ?? null,
+          ativo: true,
+        },
+      });
+      return mapearFornecedor(criado);
+    } catch (erro) {
+      if (ehViolacaoUnicidadePrisma(erro)) {
+        throw new ErroDocumentoJaCadastrado(dados.documento);
+      }
+      throw erro;
+    }
   }
 
   async buscarPorId(id: string): Promise<Fornecedor | null> {
@@ -87,9 +104,15 @@ export class RepositorioFornecedoresPrisma implements RepositorioFornecedores {
     return linhas.map(mapearFornecedor);
   }
 
-  async listarPedidosDoFornecedor(fornecedorId: string): Promise<ResumoPedidoFornecedor[]> {
+  async listarPedidosDoFornecedor(
+    fornecedorId: string,
+    obrasPermitidas?: readonly string[],
+  ): Promise<ResumoPedidoFornecedor[]> {
     const pedidos = await this.prisma.cliente.pedido.findMany({
-      where: { fornecedorId },
+      where: {
+        fornecedorId,
+        ...(obrasPermitidas ? { obraCodigo: { in: [...obrasPermitidas] } } : {}),
+      },
       include: { itens: true },
       orderBy: { dataEmissao: "desc" },
     });

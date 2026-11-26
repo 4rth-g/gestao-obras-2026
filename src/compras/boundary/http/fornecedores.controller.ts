@@ -24,7 +24,9 @@ import {
   type ResultadoFornecedor,
 } from "../../control/manter-fornecedores.ts";
 import {
+  CONSULTA_OBRAS_PLANEJAMENTO,
   REPOSITORIO_FORNECEDORES,
+  type ConsultaObrasPlanejamento,
   type RepositorioFornecedores,
 } from "../../control/repositorio-fornecedores.ts";
 import {
@@ -57,6 +59,8 @@ export class FornecedoresController {
   constructor(
     @Inject(REPOSITORIO_FORNECEDORES)
     private readonly fornecedores: RepositorioFornecedores,
+    @Inject(CONSULTA_OBRAS_PLANEJAMENTO)
+    private readonly consultaObras: ConsultaObrasPlanejamento,
   ) {}
 
   @Get()
@@ -89,11 +93,18 @@ export class FornecedoresController {
   }
 
   @Get(":id/pedidos")
-  async historicoPedidos(@Param("id") id: string) {
-    const resultado = await consultarHistoricoPedidosFornecedor(this.fornecedores, id);
+  async historicoPedidos(@Param("id") id: string, @UsuarioAtual() usuario: UsuarioAutenticado) {
+    const resultado = await consultarHistoricoPedidosFornecedor(
+      this.fornecedores,
+      this.consultaObras,
+      usuario,
+      id,
+    );
     switch (resultado.tipo) {
       case "Sucesso":
         return resultado;
+      case "SemPermissao":
+        throw new ForbiddenException(resultado);
       case "NaoEncontrado":
         throw new NotFoundException(resultado);
     }

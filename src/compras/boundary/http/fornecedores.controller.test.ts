@@ -6,9 +6,34 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import type { UsuarioAutenticado } from "../../../compartilhado/usuario.ts";
-import type { RepositorioFornecedores } from "../../control/repositorio-fornecedores.ts";
+import type {
+  ConsultaObrasPlanejamento,
+  RepositorioFornecedores,
+  ResumoPedidoFornecedor,
+} from "../../control/repositorio-fornecedores.ts";
 import type { Fornecedor } from "../../entity/esquema-fornecedor.ts";
 import { FornecedoresController } from "./fornecedores.controller.ts";
+
+const pedidosExemplo: ResumoPedidoFornecedor[] = [
+  {
+    id: "ped-1",
+    codigo: "PC-2026-000001",
+    obraId: "OBR-00001",
+    situacao: "APROVADO",
+    dataEmissao: "2026-11-20",
+    prazoEntrega: "2026-11-30",
+    valorTotalCentavos: 150000,
+  },
+  {
+    id: "ped-2",
+    codigo: "PC-2026-000002",
+    obraId: "OBR-00002",
+    situacao: "PENDENTE",
+    dataEmissao: "2026-11-21",
+    prazoEntrega: "2026-12-05",
+    valorTotalCentavos: 200000,
+  },
+];
 
 function criarRepositorio(): RepositorioFornecedores {
   const itens: Fornecedor[] = [];
@@ -45,7 +70,36 @@ function criarRepositorio(): RepositorioFornecedores {
       return atualizado;
     },
     listar: async () => [...itens],
-    listarPedidosDoFornecedor: async () => [],
+    listarPedidosDoFornecedor: async (_fornecedorId, obrasPermitidas) =>
+      obrasPermitidas
+        ? pedidosExemplo.filter((p) => obrasPermitidas.includes(p.obraId))
+        : [...pedidosExemplo],
+  };
+}
+
+function criarConsultaObras(
+  vinculosPorUsuario: Record<
+    string,
+    readonly { codigo: string; papeis: readonly ("Gestor da obra" | "Cliente")[] }[]
+  > = {},
+): ConsultaObrasPlanejamento {
+  return {
+    consultarContexto: async () => undefined,
+    listarContextos: async (usuario) =>
+      (vinculosPorUsuario[usuario.id] ?? []).map((v) => ({
+        codigo: v.codigo,
+        nome: `Obra ${v.codigo}`,
+        inicioPrevisto: "2026-01-01",
+        terminoPrevisto: "2026-12-31",
+        situacao: "Em execução" as const,
+        usuario: {
+          id: usuario.id,
+          ativo: true,
+          administrador: usuario.perfis.includes("administrador"),
+          gestor: usuario.perfis.includes("gestor"),
+        },
+        papeis: v.papeis,
+      })),
   };
 }
 
@@ -63,9 +117,23 @@ const padrao: UsuarioAutenticado = {
   perfis: ["padrao"],
 };
 
+const cliente: UsuarioAutenticado = {
+  id: "usr-3",
+  nome: "Cliente",
+  email: "cli@obra.test",
+  perfis: ["padrao"],
+};
+
+const gestorDeObra: UsuarioAutenticado = {
+  id: "usr-4",
+  nome: "Gestor da Obra 1",
+  email: "g1@obra.test",
+  perfis: ["padrao"],
+};
+
 describe("FornecedoresController", () => {
   it("cadastra e lista fornecedor", async () => {
-    const controller = new FornecedoresController(criarRepositorio());
+    const controller = new FornecedoresController(criarRepositorio(), criarConsultaObras());
 
     const resposta = await controller.cadastrar(gestor, {
       nome: "Construmax Ltda",
@@ -79,7 +147,7 @@ describe("FornecedoresController", () => {
   });
 
   it("retorna 400 para campos inválidos", async () => {
-    const controller = new FornecedoresController(criarRepositorio());
+    const controller = new FornecedoresController(criarRepositorio(), criarConsultaObras());
 
     await expect(
       controller.cadastrar(gestor, {
@@ -91,7 +159,7 @@ describe("FornecedoresController", () => {
   });
 
   it("retorna 409 para documento já cadastrado", async () => {
-    const controller = new FornecedoresController(criarRepositorio());
+    const controller = new FornecedoresController(criarRepositorio(), criarConsultaObras());
     const corpo = {
       nome: "Construmax Ltda",
       tipoPessoa: "JURIDICA",
@@ -103,7 +171,7 @@ describe("FornecedoresController", () => {
   });
 
   it("retorna 403 para usuário sem perfil gestor ou administrador", async () => {
-    const controller = new FornecedoresController(criarRepositorio());
+    const controller = new FornecedoresController(criarRepositorio(), criarConsultaObras());
 
     await expect(
       controller.cadastrar(padrao, {
@@ -115,7 +183,7 @@ describe("FornecedoresController", () => {
   });
 
   it("retorna 404 ao alterar ou consultar histórico de fornecedor inexistente", async () => {
-    const controller = new FornecedoresController(criarRepositorio());
+    const controller = new FornecedoresController(criarRepositorio(), criarConsultaObras());
 
     await expect(
       controller.alterar("id-inexistente", gestor, {
@@ -124,8 +192,36 @@ describe("FornecedoresController", () => {
       }),
     ).rejects.toBeInstanceOf(NotFoundException);
 
-    await expect(controller.historicoPedidos("id-inexistente")).rejects.toBeInstanceOf(
+    await expect(controller.historicoPedidos("id-inexistente", gestor)).rejects.toBeInstanceOf(
       NotFoundException,
     );
+  });
+
+  it("autoriza histórico conforme Tabela 91 (recusa Padrão/Cliente, filtra Gestor da obra e libera Gestor)", async () => {
+    const consultaObras = criarConsultaObras({
+      [cliente.id]: [{ codigo: "OBR-00001", papeis: ["Cliente"] }],
+      [gestorDeObra.id]: [{ codigo: "OBR-00001", papeis: ["Gestor da obra"] }],
+    });
+    const controller = new FornecedoresController(criarRepositorio(), consultaObras);
+
+    await controller.cadastrar(gestor, {
+      nome: "Construmax Ltda",
+      tipoPessoa: "JURIDICA",
+      documento: "11222333000181",
+    });
+
+    await expect(controller.historicoPedidos("forn-1", padrao)).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+    await expect(controller.historicoPedidos("forn-1", cliente)).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+
+    const visaoGestorObra = await controller.historicoPedidos("forn-1", gestorDeObra);
+    expect(visaoGestorObra.pedidos).toHaveLength(1);
+    expect(visaoGestorObra.pedidos[0]?.obraId).toBe("OBR-00001");
+
+    const visaoGestorGlobal = await controller.historicoPedidos("forn-1", gestor);
+    expect(visaoGestorGlobal.pedidos).toHaveLength(2);
   });
 });

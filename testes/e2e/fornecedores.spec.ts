@@ -1,4 +1,3 @@
-//Cobre o fluxo principal do UC-COM-03 (cadastro, listagem e consulta de histórico de pedidos), bloqueio no backend para perfil Padrão e acessibilidade com axe-core. Usa um gerador de CNPJ matematicamente válido para evitar colisão de documento caso o teste rode mais de uma vez no mesmo banco
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
@@ -28,13 +27,14 @@ function gerarCnpjValido(): string {
   return [...base, d1, d2].join("");
 }
 
-test("UC-COM-03: gestor cadastra fornecedor, visualiza na lista e consulta histórico", async ({
+test("UC-COM-03: gestor cadastra, altera/inativa fornecedor e consulta histórico", async ({
   page,
 }) => {
   await entrarComo(page, "gestor.dev");
   await page.getByRole("link", { name: "Fornecedores" }).click();
 
   const nome = `Fornecedor E2E ${Date.now()}`;
+  const nomeAtualizado = `${nome} Atualizado`;
   const cnpj = gerarCnpjValido();
 
   await page.getByLabel("Razão social ou nome").fill(nome);
@@ -51,9 +51,23 @@ test("UC-COM-03: gestor cadastra fornecedor, visualiza na lista e consulta hist�
   await item.getByRole("button", { name: "Ver pedidos" }).click();
   await expect(page.getByRole("heading", { name: "Histórico de pedidos" })).toBeVisible();
   await expect(page.getByText(/Nenhum pedido registrado/)).toBeVisible();
+
+  await item.getByRole("button", { name: "Alterar" }).click();
+  const secaoEdicao = page.locator("section", {
+    has: page.getByRole("heading", { name: /Alterar fornecedor/ }),
+  });
+  await secaoEdicao.getByLabel("Razão social ou nome").fill(nomeAtualizado);
+  await secaoEdicao.getByLabel("Ativo").uncheck();
+  await secaoEdicao.getByRole("button", { name: "Salvar alterações" }).click();
+
+  await expect(page.getByText(/atualizado\./)).toBeVisible();
+  const itemAtualizado = page.getByRole("listitem").filter({ hasText: nomeAtualizado });
+  await expect(itemAtualizado).toContainText("(Inativo)");
 });
 
-test("perfil Padrão não cadastra fornecedor (autorização no backend)", async ({ page }) => {
+test("perfil Padrão sem vínculo não cadastra fornecedor nem consulta histórico (autorização no backend)", async ({
+  page,
+}) => {
   await entrarComo(page, "padrao.dev");
   await page.getByRole("link", { name: "Fornecedores" }).click();
 
@@ -63,6 +77,12 @@ test("perfil Padrão não cadastra fornecedor (autorização no backend)", async
   await page.getByRole("button", { name: "Cadastrar" }).click();
 
   await expect(page.getByText(/não permite cadastrar fornecedores/)).toBeVisible();
+
+  const botoesPedidos = page.getByRole("button", { name: "Ver pedidos" });
+  if ((await botoesPedidos.count()) > 0) {
+    await botoesPedidos.first().click();
+    await expect(page.getByText(/não permite consultar o histórico de pedidos/)).toBeVisible();
+  }
 });
 
 test("tela de Fornecedores sem violações de acessibilidade (axe-core)", async ({ page }) => {
