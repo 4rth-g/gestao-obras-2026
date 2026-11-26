@@ -39,6 +39,7 @@
     "postinstall": "prisma generate",
     "test:planejamento": "node --test testes/planejamento/*.test.ts",
     "demo:preparar": "node --env-file-if-exists=.env src/servidor/preparar-planejamento-local.ts",
+    "keycloak:atualizar": "node --env-file-if-exists=.env scripts/atualizar-keycloak.ts",
     "test:desempenho:planejamento": "node testes/desempenho/validar-plano.mjs"
   },
   "dependencies": {

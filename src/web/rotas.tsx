@@ -1,12 +1,14 @@
 import {
+  PaginaObra,
   PaginaObras,
+  PaginaOrcamento,
+  PaginaMovimentacoes,
   PaginaPlanejamento,
   PaginaMarcos,
   PaginaDependencias,
   PaginaLinhasBase,
   PaginaExecucao,
   PaginaHistorico,
-  PaginaMovimentacoes,
 } from "./Paginas.tsx";
 import { createBrowserRouter } from "react-router";
 
@@ -24,7 +26,9 @@ export const roteador = createBrowserRouter([
       { path: "dependencias", element: <PaginaDependencias /> },
       { path: "marcos", element: <PaginaMarcos /> },
       { path: "obras", element: <PaginaObras /> },
+      { path: "obras/:codigo", element: <PaginaObra /> },
       { path: "planejamento", element: <PaginaPlanejamento /> },
+      { path: "orcamento", element: <PaginaOrcamento /> },
       { path: "materiais", element: <PaginaMovimentacoes /> },
     ],
   },

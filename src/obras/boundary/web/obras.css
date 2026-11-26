@@ -1,0 +1,98 @@
+/* Telas do módulo Obras. Mesmas medidas e cores de planejamento.css, para o sistema ficar uniforme. */
+.obr-pagina {
+  max-width: 64rem;
+  margin: 1.5rem auto;
+  padding: 0 1rem;
+  font-family: system-ui, sans-serif;
+  color: #172b3a;
+}
+.obr-pagina :focus-visible {
+  outline: 3px solid #125fa4;
+  outline-offset: 3px;
+}
+
+/* Formulários: um campo por linha, rótulo acima. */
+.obr-pagina form {
+  border: 1px solid #627989;
+  border-radius: 0.4rem;
+  padding: 1rem;
+  margin: 1rem 0;
+}
+.obr-pagina label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin-bottom: 1rem;
+}
+.obr-pagina input,
+.obr-pagina select,
+.obr-pagina textarea {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 38rem;
+  padding: 0.65rem;
+  border: 1px solid #627989;
+  border-radius: 0.25rem;
+  font: inherit;
+}
+.obr-pagina button {
+  padding: 0.65rem 1rem;
+  min-height: 44px;
+  font: inherit;
+  cursor: pointer;
+}
+.obr-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+/* Mensagens. */
+.obr-pagina [role="alert"] {
+  color: #9e1620;
+}
+.obr-pagina [role="status"] {
+  color: #1d6b3a;
+  font-weight: 600;
+}
+
+/* Tabelas (lista de obras e histórico). */
+.obr-pagina table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.obr-pagina th,
+.obr-pagina td {
+  text-align: left;
+  padding: 0.5rem;
+  border-bottom: 1px solid #627989;
+  overflow-wrap: anywhere;
+}
+
+/* Cartões do panorama (protótipo T-OBR-3). */
+.obr-cartoes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+  gap: 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+.obr-cartoes > div,
+.obr-cartoes > li {
+  border: 1px solid #627989;
+  border-radius: 0.4rem;
+  padding: 0.75rem;
+}
+.obr-cartoes dt,
+.obr-cartoes strong {
+  display: block;
+  font-size: 0.85rem;
+}
+.obr-cartoes dd {
+  margin: 0.25rem 0 0;
+  font-size: 1.1rem;
+}
+.obr-cartoes small {
+  display: block;
+  color: #4a5d6b;
+}

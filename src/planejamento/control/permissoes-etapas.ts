@@ -18,6 +18,11 @@ export function podeConsultarEtapas(contexto: ContextoObraPlanejamento): boolean
   );
 }
 
+export function podeConsultarReferenciasEap(contexto: ContextoObraPlanejamento): boolean {
+  if (!contexto.usuario.ativo) return false;
+  return podeConsultarEtapas(contexto) || contexto.papeis.includes("Responsável financeiro");
+}
+
 export function obraEncerrada(contexto: ContextoObraPlanejamento): boolean {
   return contexto.situacao === "Concluída" || contexto.situacao === "Cancelada";
 }

@@ -2,6 +2,12 @@ import { it, expect } from "@jest/globals";
 import type { PrismaService } from "../../servidor/prisma.service.ts";
 import type { UsuarioAutenticado } from "../../compartilhado/usuario.ts";
 import { ConsultaPlanejamentoPrisma } from "./consulta-planejamento-prisma.ts";
+
+/** Diretório em que todo usuário está ativo (o RF-OBR-35 é testado no ObraAplicacao). */
+const diretorioTodosAtivos = {
+  buscar: async () => [],
+  obter: async (id: string) => ({ id, nome: id, ativo: true, perfis: [] }),
+};
 const usuario: UsuarioAutenticado = {
   id: crypto.randomUUID(),
   nome: "Usuário",
@@ -16,7 +22,7 @@ const obra = (codigo: string, papeis: string[] = []) => ({
   situacao: "Em execução",
   vinculos: papeis.map((papel) => ({ papel })),
 });
-function ambiente(obras: ReturnType<typeof obra>[]) {
+function ambiente(obras: ReturnType<typeof obra>[], diretorio = diretorioTodosAtivos) {
   const consultas: unknown[] = [];
   let individuais = 0;
   let locks = 0;
@@ -39,7 +45,7 @@ function ambiente(obras: ReturnType<typeof obra>[]) {
     },
   } as unknown as PrismaService;
   return {
-    fonte: new ConsultaPlanejamentoPrisma(prisma),
+    fonte: new ConsultaPlanejamentoPrisma(prisma, diretorio),
     consultas,
     individuais: () => individuais,
     locks: () => locks,
@@ -95,4 +101,23 @@ it("mantém rejeição a situação ou papel desconhecido", async () => {
   await expect(
     ambiente([obra("OBR-1", ["Papel inexistente"])]).fonte.listarContextos(usuario),
   ).rejects.toThrow("Papel");
+});
+it("RF-OBR-35: conta desativada ou diretório fora do ar chegam aos outros módulos como inativa", async () => {
+  const desativada = {
+    ...diretorioTodosAtivos,
+    obter: async (id: string) => ({ id, nome: id, ativo: false, perfis: [] }),
+  };
+  const foraDoAr = {
+    ...diretorioTodosAtivos,
+    obter: async (): Promise<never> => {
+      throw new Error("fora do ar");
+    },
+  };
+  for (const diretorio of [desativada, foraDoAr]) {
+    const contexto = await ambiente(
+      [obra("OBR-1", ["Gestor da obra"])],
+      diretorio,
+    ).fonte.consultarContexto("OBR-1", usuario, false);
+    expect(contexto?.usuario.ativo).toBe(false);
+  }
 });
