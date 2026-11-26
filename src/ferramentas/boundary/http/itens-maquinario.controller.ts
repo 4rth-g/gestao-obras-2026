@@ -11,6 +11,7 @@ import {
   Put,
   Param,
   NotFoundException,
+  ForbiddenException,
 } from "@nestjs/common";
 import { alterarItemMaquinario } from "../../control/alterar-item-maquinario.ts";
 
@@ -23,7 +24,6 @@ import { esquemaAlteracaoItemMaquinario } from "../../entity/esquema-alteracao-i
 import { ApiBearerAuth, ApiBody, ApiTags } from "@nestjs/swagger";
 import { z } from "zod";
 
-import { Perfis } from "../../../servidor/autenticacao/decoradores.ts";
 import { cadastrarItemMaquinario } from "../../control/cadastrar-item-maquinario.ts";
 import { listarItensMaquinario } from "../../control/listar-itens-maquinario.ts";
 
@@ -39,6 +39,16 @@ import {
 
 import { esquemaCadastroItemMaquinario } from "../../entity/esquema-item-maquinario.ts";
 
+import type { UsuarioAutenticado } from "../../../compartilhado/usuario.ts";
+
+import { Perfis, UsuarioAtual } from "../../../servidor/autenticacao/decoradores.ts";
+
+import {
+  AUTORIZACAO_LISTAGEM_ITENS,
+  podeListarItens,
+  type AutorizacaoListagemItens,
+} from "../../control/autorizar-listagem-itens.ts";
+
 @ApiTags("ferramentas")
 @ApiBearerAuth()
 @Controller("api/ferramentas/itens")
@@ -52,11 +62,18 @@ export class ItensMaquinarioController {
 
     @Inject(REPOSITORIO_ALTERACAO_ITENS)
     private readonly alteracao: RepositorioAlteracaoItens,
+
+    @Inject(AUTORIZACAO_LISTAGEM_ITENS)
+    private readonly autorizacao: AutorizacaoListagemItens,
   ) {}
 
-  // UC-FER-01 / T-FER-1 — Listar e filtrar itens.
+  // UC-FER-01 / T-FER-1 — Consulta autorizada pela ERS.
   @Get()
-  async listar(@Query() filtros: unknown) {
+  async listar(@UsuarioAtual() usuario: UsuarioAutenticado, @Query() filtros: unknown) {
+    if (!(await podeListarItens(usuario, this.autorizacao))) {
+      throw new ForbiddenException("Sem permissão para consultar o catálogo");
+    }
+
     const resultado = await listarItensMaquinario(filtros, this.consulta);
 
     switch (resultado.tipo) {

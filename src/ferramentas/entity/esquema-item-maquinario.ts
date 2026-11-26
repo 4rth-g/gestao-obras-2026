@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { diariaParaCentavos } from "./diaria.ts";
 
 // Dados fornecidos para cadastrar um item
 export const esquemaCadastroItemMaquinario = z
@@ -18,11 +19,16 @@ export const esquemaCadastroItemMaquinario = z
       .finite()
       .nonnegative()
       .refine(
-        (valor) =>
-          /^\d+(?:\.\d{1,2})?$/.test(String(valor)) &&
-          Number.isSafeInteger(Math.round(valor * 100)),
+        (valor) => {
+          try {
+            diariaParaCentavos(valor);
+            return true;
+          } catch {
+            return false;
+          }
+        },
         {
-          message: "Diária deve ter no máximo duas casas decimais e caber em centavos seguros",
+          message: "Diária inválida: máximo de duas casas e centavos seguros",
         },
       )
       .nullable()

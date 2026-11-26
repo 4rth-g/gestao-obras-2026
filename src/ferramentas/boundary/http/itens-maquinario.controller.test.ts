@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@jest/globals";
-import { BadRequestException, ConflictException } from "@nestjs/common";
+import { BadRequestException, ConflictException, ForbiddenException } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import {
   REPOSITORIO_ITENS_MAQUINARIO,
@@ -11,6 +11,10 @@ import { ItensMaquinarioController } from "./itens-maquinario.controller.ts";
 import { CONSULTA_ITENS_MAQUINARIO } from "../../control/repositorio-listagem-itens.ts";
 
 import { REPOSITORIO_ALTERACAO_ITENS } from "../../control/repositorio-alteracao-itens.ts";
+
+import type { UsuarioAutenticado } from "../../../compartilhado/usuario.ts";
+
+import { AUTORIZACAO_LISTAGEM_ITENS } from "../../control/autorizar-listagem-itens.ts";
 
 function repositorioEmMemoria(): RepositorioItensMaquinario {
   const identificacoes = new Set<string>();
@@ -57,6 +61,13 @@ async function criarController() {
           }),
           identificacaoEmOutroItem: async () => false,
           alterar: async () => {},
+        },
+      },
+      {
+        provide: AUTORIZACAO_LISTAGEM_ITENS,
+        useValue: {
+          consultarContexto: async () => undefined,
+          listarContextos: async () => [],
         },
       },
     ],
@@ -108,7 +119,7 @@ describe("ItensMaquinarioController", () => {
   it("lista itens cadastrados", async () => {
     const controller = await criarController();
 
-    const resultado = await controller.listar({});
+    const resultado = await controller.listar(usuarioGestor, {});
 
     expect(resultado).toEqual([]);
   });
@@ -117,7 +128,7 @@ describe("ItensMaquinarioController", () => {
   it("retorna 400 para filtro de tipo invalido", async () => {
     const controller = await criarController();
 
-    await expect(controller.listar({ tipo: "veiculo" })).rejects.toBeInstanceOf(
+    await expect(controller.listar(usuarioGestor, { tipo: "veiculo" })).rejects.toBeInstanceOf(
       BadRequestException,
     );
   });
@@ -152,4 +163,27 @@ describe("ItensMaquinarioController", () => {
       }),
     ).rejects.toBeInstanceOf(BadRequestException);
   });
+
+  it("nega listagem para padrao sem vinculo", async () => {
+    const controller = await criarController();
+
+    await expect(
+      controller.listar(
+        {
+          id: "usuario-1",
+          nome: "Usuario padrao",
+          email: null,
+          perfis: ["padrao"],
+        },
+        {},
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
 });
+
+const usuarioGestor: UsuarioAutenticado = {
+  id: "gestor-1",
+  nome: "Gestor",
+  email: null,
+  perfis: ["gestor"],
+};

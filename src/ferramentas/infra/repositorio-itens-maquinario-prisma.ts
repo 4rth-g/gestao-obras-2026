@@ -4,25 +4,12 @@ import type { DadosCadastroItemMaquinario } from "../entity/esquema-item-maquina
 import type { RepositorioItensMaquinario } from "../control/repositorio-itens-maquinario.ts";
 import { IdentificacaoDuplicadaError } from "../control/repositorio-itens-maquinario.ts";
 import { ehErroIdentificacaoDuplicada } from "./erro-identificacao-prisma.ts";
-import { deReais } from "../../compartilhado/dinheiro.ts";
+import { diariaParaDecimal } from "../entity/diaria.ts";
 import type {
   RepositorioAlteracaoItens,
   ItemParaAlteracao,
 } from "../control/repositorio-alteracao-itens.ts";
 import type { DadosAlteracaoItemMaquinario } from "../entity/esquema-alteracao-item-maquinario.ts";
-
-// UC-FER-01 / RF-FER-01:
-// Converter uma diária validada em centavos e depois em decimal exato para o banco.
-function diariaParaDecimal(diaria: number | null | undefined): string | null {
-  if (diaria == null) return null;
-
-  const valorCentavos = deReais(diaria);
-
-  const reais = Math.trunc(valorCentavos / 100);
-  const centavosRestantes = String(valorCentavos % 100).padStart(2, "0");
-
-  return `${reais}.${centavosRestantes}`;
-}
 
 @Injectable()
 export class RepositorioItensMaquinarioPrisma
