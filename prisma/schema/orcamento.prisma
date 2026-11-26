@@ -52,3 +52,84 @@ model SequenciaOrcamento {
 
   @@map("sequencia_orcamento")
 }
+
+model Custo {
+  id               String        @id @default(uuid()) @db.Uuid
+  codigo           String        @unique @db.VarChar(24)
+  obraCodigo       String        @map("obra_codigo") @db.VarChar(20)
+  categoria        String        @db.VarChar(30)
+  etapaId          String?       @map("etapa_id") @db.Uuid
+  atividadeId      String?       @map("atividade_id") @db.Uuid
+  dataFato         DateTime      @map("data_fato") @db.Date
+  origem           String        @db.VarChar(10)
+  chave            String        @db.VarChar(160)
+  situacao         String        @db.VarChar(20)
+  valor            Decimal       @db.Decimal(18, 2)
+  pedidoReferencia String?       @map("pedido_referencia") @db.VarChar(160)
+  estornadoId      String?       @map("estornado_id") @db.Uuid
+  justificativa    String?
+  autorId          String        @map("autor_id") @db.Uuid
+  criadoEm         DateTime      @default(now()) @map("criado_em") @db.Timestamptz
+  obra             Obra          @relation(fields: [obraCodigo], references: [codigo], onDelete: Restrict)
+  etapa            Etapa?        @relation(fields: [obraCodigo, etapaId], references: [obraCodigo, id], onDelete: Restrict)
+  atividade        Atividade?    @relation(fields: [obraCodigo, atividadeId], references: [obraCodigo, id], onDelete: Restrict)
+  custoOriginal    Custo?        @relation("EstornoCusto", fields: [estornadoId], references: [id], onDelete: Restrict)
+  estornos         Custo[]       @relation("EstornoCusto")
+  apropriacoes     Apropriacao[]
+
+  @@unique([origem, chave])
+  @@index([obraCodigo, dataFato])
+  @@index([obraCodigo, estornadoId])
+  @@index([obraCodigo, pedidoReferencia])
+  @@map("custo")
+}
+
+model Apropriacao {
+  id          String        @id @default(uuid()) @db.Uuid
+  obraCodigo  String        @map("obra_codigo") @db.VarChar(20)
+  custoId     String        @map("custo_id") @db.Uuid
+  etapaId     String?       @map("etapa_id") @db.Uuid
+  atividadeId String        @map("atividade_id") @db.Uuid
+  valor       Decimal       @db.Decimal(18, 2)
+  origem      String        @db.VarChar(10)
+  chave       String        @db.VarChar(160)
+  reversaoId  String?       @map("reversao_id") @db.Uuid
+  criadoEm    DateTime      @default(now()) @map("criado_em") @db.Timestamptz
+  obra        Obra          @relation(fields: [obraCodigo], references: [codigo], onDelete: Restrict)
+  custo       Custo         @relation(fields: [custoId], references: [id], onDelete: Restrict)
+  etapa       Etapa?        @relation(fields: [obraCodigo, etapaId], references: [obraCodigo, id], onDelete: Restrict)
+  atividade   Atividade     @relation(fields: [obraCodigo, atividadeId], references: [obraCodigo, id], onDelete: Restrict)
+  original    Apropriacao?  @relation("ReversaoApropriacao", fields: [reversaoId], references: [id], onDelete: Restrict)
+  reversoes   Apropriacao[] @relation("ReversaoApropriacao")
+
+  @@unique([origem, chave])
+  @@index([obraCodigo, atividadeId])
+  @@index([custoId])
+  @@map("apropriacao")
+}
+
+model AlertaFinanceiro {
+  id              String     @id @default(uuid()) @db.Uuid
+  obraCodigo      String     @map("obra_codigo") @db.VarChar(20)
+  etapaId         String?    @map("etapa_id") @db.Uuid
+  atividadeId     String?    @map("atividade_id") @db.Uuid
+  origem          String     @db.VarChar(10)
+  chave           String     @db.VarChar(160)
+  estimativa      Decimal    @db.Decimal(18, 2)
+  mensagem        String
+  criadoEm        DateTime   @default(now()) @map("criado_em") @db.Timestamptz
+  obra            Obra       @relation(fields: [obraCodigo], references: [codigo], onDelete: Restrict)
+  etapa           Etapa?     @relation(fields: [obraCodigo, etapaId], references: [obraCodigo, id], onDelete: Restrict)
+  atividade       Atividade? @relation(fields: [obraCodigo, atividadeId], references: [obraCodigo, id], onDelete: Restrict)
+
+  @@unique([origem, chave])
+  @@index([obraCodigo, criadoEm])
+  @@map("alerta_financeiro")
+}
+
+model SequenciaCusto {
+  ano    Int @id
+  ultimo Int
+
+  @@map("sequencia_custo")
+}
