@@ -3,17 +3,24 @@ import {
   Body,
   ConflictException,
   Controller,
+  Get,
   Inject,
   InternalServerErrorException,
   Post,
+  Query,
 } from "@nestjs/common";
 
 import { ApiBearerAuth, ApiBody, ApiTags } from "@nestjs/swagger";
 import { z } from "zod";
 
 import { Perfis } from "../../../servidor/autenticacao/decoradores.ts";
-
 import { cadastrarItemMaquinario } from "../../control/cadastrar-item-maquinario.ts";
+import { listarItensMaquinario } from "../../control/listar-itens-maquinario.ts";
+
+import {
+  CONSULTA_ITENS_MAQUINARIO,
+  type ConsultaItensMaquinario,
+} from "../../control/repositorio-listagem-itens.ts";
 
 import {
   REPOSITORIO_ITENS_MAQUINARIO,
@@ -29,8 +36,29 @@ export class ItensMaquinarioController {
   constructor(
     @Inject(REPOSITORIO_ITENS_MAQUINARIO)
     private readonly itens: RepositorioItensMaquinario,
+
+    @Inject(CONSULTA_ITENS_MAQUINARIO)
+    private readonly consulta: ConsultaItensMaquinario,
   ) {}
 
+  // UC-FER-01 / T-FER-1 — Listar e filtrar itens.
+  @Get()
+  async listar(@Query() filtros: unknown) {
+    const resultado = await listarItensMaquinario(filtros, this.consulta);
+
+    switch (resultado.tipo) {
+      case "ItensListados":
+        return resultado.itens;
+
+      case "DadosInvalidos":
+        throw new BadRequestException(resultado);
+
+      case "ErroInterno":
+        throw new InternalServerErrorException(resultado);
+    }
+  }
+
+  // UC-FER-01 / RF-FER-01 — Cadastrar item.
   @Post()
   @Perfis("gestor", "administrador")
   @ApiBody({

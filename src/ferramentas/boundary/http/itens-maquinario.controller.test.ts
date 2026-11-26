@@ -1,13 +1,14 @@
 import { describe, expect, it } from "@jest/globals";
 import { BadRequestException, ConflictException } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
-
 import {
   REPOSITORIO_ITENS_MAQUINARIO,
   type RepositorioItensMaquinario,
 } from "../../control/repositorio-itens-maquinario.ts";
 
 import { ItensMaquinarioController } from "./itens-maquinario.controller.ts";
+
+import { CONSULTA_ITENS_MAQUINARIO } from "../../control/repositorio-listagem-itens.ts";
 
 function repositorioEmMemoria(): RepositorioItensMaquinario {
   const identificacoes = new Set<string>();
@@ -34,6 +35,13 @@ async function criarController() {
       {
         provide: REPOSITORIO_ITENS_MAQUINARIO,
         useValue: repositorioEmMemoria(),
+      },
+      {
+        // UC-FER-01 / T-FER-1 — Consulta simulada.
+        provide: CONSULTA_ITENS_MAQUINARIO,
+        useValue: {
+          listar: async () => [],
+        },
       },
     ],
   }).compile();
@@ -79,5 +87,22 @@ describe("ItensMaquinarioController", () => {
         descricao: "AB",
       }),
     ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it("lista itens cadastrados", async () => {
+    const controller = await criarController();
+
+    const resultado = await controller.listar({});
+
+    expect(resultado).toEqual([]);
+  });
+
+  // UC-FER-01 / T-FER-1 — Rejeitar filtros inválidos.
+  it("retorna 400 para filtro de tipo invalido", async () => {
+    const controller = await criarController();
+
+    await expect(controller.listar({ tipo: "veiculo" })).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
   });
 });
