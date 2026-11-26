@@ -4,12 +4,14 @@ import type {
   RepositorioMateriais,
   ResumoDeposito,
   ResumoMaterial,
+  ResumoReserva,
   TransferenciaPendente,
 } from "../control/repositorio-materiais.ts";
 import {
   calcularSaldoDisponivel,
   type DadosConfirmarTransferencia,
   type DadosEntradaMaterial,
+  type DadosSaidaMaterial,
   type DadosTransferenciaMaterial,
 } from "../entity/esquema-movimentacao.ts";
 
@@ -41,6 +43,35 @@ export class RepositorioMateriaisPrisma implements RepositorioMateriais {
       orderBy: { nome: "asc" },
       select: { id: true, obraCodigo: true, nome: true, ativo: true },
     });
+  }
+
+  async listarReservasAtivasDaObra(obraCodigo: string): Promise<readonly ResumoReserva[]> {
+    const lista = await this.prisma.executor.reserva.findMany({
+      where: {
+        obraCodigo,
+        situacao: { in: ["Ativa", "Parcialmente atendida"] },
+      },
+      orderBy: { validade: "asc" },
+      include: {
+        deposito: { select: { nome: true } },
+        material: { select: { descricaoPadronizada: true, unidadeEstoque: true } },
+      },
+    });
+
+    return lista.map((r) => ({
+      id: r.id,
+      obraCodigo: r.obraCodigo,
+      depositoId: r.depositoId,
+      depositoNome: r.deposito.nome,
+      materialId: r.materialId,
+      materialDescricao: r.material.descricaoPadronizada,
+      unidadeEstoque: r.material.unidadeEstoque,
+      atividadeId: r.atividadeId,
+      quantidadeReservada: Number(r.quantidadeReservada),
+      quantidadeAtendida: Number(r.quantidadeAtendida),
+      validade: r.validade.toISOString().slice(0, 10),
+      situacao: r.situacao,
+    }));
   }
 
   async listarTransferenciasPendentes(
@@ -100,6 +131,31 @@ export class RepositorioMateriaisPrisma implements RepositorioMateriais {
     return d ?? undefined;
   }
 
+  async buscarReservaPorId(id: string): Promise<ResumoReserva | undefined> {
+    const r = await this.prisma.executor.reserva.findUnique({
+      where: { id },
+      include: {
+        deposito: { select: { nome: true } },
+        material: { select: { descricaoPadronizada: true, unidadeEstoque: true } },
+      },
+    });
+    if (!r) return undefined;
+    return {
+      id: r.id,
+      obraCodigo: r.obraCodigo,
+      depositoId: r.depositoId,
+      depositoNome: r.deposito.nome,
+      materialId: r.materialId,
+      materialDescricao: r.material.descricaoPadronizada,
+      unidadeEstoque: r.material.unidadeEstoque,
+      atividadeId: r.atividadeId,
+      quantidadeReservada: Number(r.quantidadeReservada),
+      quantidadeAtendida: Number(r.quantidadeAtendida),
+      validade: r.validade.toISOString().slice(0, 10),
+      situacao: r.situacao,
+    };
+  }
+
   async consultarSaldoDisponivel(depositoId: string, materialId: string): Promise<number> {
     const [estoque, reservas] = await Promise.all([
       this.prisma.executor.depositoMaterial.findUnique({
@@ -124,7 +180,10 @@ export class RepositorioMateriaisPrisma implements RepositorioMateriais {
     return calcularSaldoDisponivel(saldoFisico, totalReservado);
   }
 
-  async gravarEntrada(dados: DadosEntradaMaterial, responsavelId: string): Promise<{ id: string }> {
+  async gravarEntrada(
+    dados: DadosEntradaMaterial,
+    responsavelId: string,
+  ): Promise<{ id: string }> {
     const db = this.prisma.executor;
 
     await db.depositoMaterial.upsert({
@@ -144,7 +203,7 @@ export class RepositorioMateriaisPrisma implements RepositorioMateriais {
       },
     });
 
-    const mov = await db.movimentacao.create({
+    return db.movimentacao.create({
       data: {
         obraCodigo: dados.obraCodigo,
         tipo: "Entrada",
@@ -157,8 +216,62 @@ export class RepositorioMateriaisPrisma implements RepositorioMateriais {
       },
       select: { id: true },
     });
+  }
 
-    return mov;
+  async gravarSaida(
+    dados: Omit<DadosSaidaMaterial, "reservaId"> & { reservaId?: string },
+    responsavelId: string,
+  ): Promise<{ id: string; registradaEm: string }> {
+    const db = this.prisma.executor;
+
+    await db.depositoMaterial.update({
+      where: {
+        depositoId_materialId: {
+          depositoId: dados.depositoId,
+          materialId: dados.materialId,
+        },
+      },
+      data: {
+        saldoFisico: { decrement: dados.quantidade },
+      },
+    });
+
+    if (dados.reservaId) {
+      const reserva = await db.reserva.findUniqueOrThrow({
+        where: { id: dados.reservaId },
+      });
+      const novaAtendida = Number(reserva.quantidadeAtendida) + dados.quantidade;
+      const novaSituacao =
+        novaAtendida >= Number(reserva.quantidadeReservada)
+          ? "Atendida"
+          : "Parcialmente atendida";
+
+      await db.reserva.update({
+        where: { id: dados.reservaId },
+        data: {
+          quantidadeAtendida: novaAtendida,
+          situacao: novaSituacao,
+        },
+      });
+    }
+
+    const mov = await db.movimentacao.create({
+      data: {
+        obraCodigo: dados.obraCodigo,
+        tipo: "Saida",
+        materialId: dados.materialId,
+        depositoOrigemId: dados.depositoId,
+        quantidade: dados.quantidade,
+        atividadeId: dados.atividadeId,
+        reservaId: dados.reservaId ?? null,
+        responsavelId,
+        confirmadaRecebimento: true,
+        observacao: dados.observacao ?? null,
+      },
+      select: { id: true, registradaEm: true },
+    });
+
+    return { id: mov.id, registradaEm: mov.registradaEm.toISOString() };
   }
 
   async gravarTransferenciaEnvio(
@@ -179,7 +292,7 @@ export class RepositorioMateriaisPrisma implements RepositorioMateriais {
       },
     });
 
-    const mov = await db.movimentacao.create({
+    return db.movimentacao.create({
       data: {
         obraCodigo: dados.obraCodigo,
         tipo: "Transferencia",
@@ -193,8 +306,6 @@ export class RepositorioMateriaisPrisma implements RepositorioMateriais {
       },
       select: { id: true },
     });
-
-    return mov;
   }
 
   async confirmarRecebimentoTransferencia(
