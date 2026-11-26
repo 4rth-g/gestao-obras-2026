@@ -18,6 +18,12 @@ const USUARIOS: UsuarioDiretorio[] = [
   { id: "GESTOR-2", nome: "Gina Gestora", ativo: true, perfis: ["gestor"] },
   { id: "PADRAO-1", nome: "Paula Padrão", ativo: true, perfis: ["padrao"] },
   { id: "INATIVO-1", nome: "Ivo Inativo", ativo: false, perfis: ["padrao"] },
+  ...["ADMIN-1", "OUTRO-1", "TECNICO-1", "CLIENTE-1", "INTEGRANTE-1", "ATOR-1"].map((id) => ({
+    id,
+    nome: id,
+    ativo: true,
+    perfis: [],
+  })),
 ];
 
 /** Obra OBR-1 cadastrada pelo gestor, em Em planejamento e versão 0. */
@@ -401,5 +407,63 @@ describe("Proprietário no panorama (UC-OBR-03, tabela de permissões)", () => {
     expect(panorama?.proprietario?.nome).toBe("Maria Dona");
     expect(panorama?.proprietario?.documento !== undefined).toBe(visivel);
     expect(panorama?.endereco).toMatchObject({ logradouro: "Rua A", cep: "49000000" });
+  });
+});
+
+describe("RF-OBR-35: conta desativada não opera, mesmo com token ainda válido", () => {
+  /** Cenário com o gestor desativado no diretório depois de autenticado. */
+  async function cenarioGestorDesativado() {
+    const { repositorio } = await cenario();
+    const desativados = USUARIOS.map((encontrado) =>
+      encontrado.id === gestor.id ? { ...encontrado, ativo: false } : encontrado,
+    );
+    return {
+      repositorio,
+      aplicacao: new ObraAplicacao(repositorio, diretorioEmMemoria(desativados)),
+    };
+  }
+
+  it("recusa vincular, alterar situação e trocar o técnico", async () => {
+    const { repositorio, aplicacao } = await cenarioGestorDesativado();
+    const tecnico = (await repositorio.cadastrarProfissional({
+      nome: "Paulo Lima",
+      conselho: "CREA",
+      uf: "SE",
+      registro: "1",
+    }))!;
+    expect((await aplicacao.vincular(gestor, "OBR-1", "PADRAO-1", "Cliente", 0)).tipo).toBe(
+      "SemPermissao",
+    );
+    expect(
+      (await aplicacao.alterarSituacao(gestor, "OBR-1", "Cancelada", JUSTIFICATIVA, 0)).tipo,
+    ).toBe("SemPermissao");
+    expect((await aplicacao.definirResponsavelTecnico(gestor, "OBR-1", tecnico, 0)).tipo).toBe(
+      "SemPermissao",
+    );
+    expect(repositorio.historico).toHaveLength(1); // só o cadastro
+  });
+
+  it("não lista nem mostra a obra", async () => {
+    const { aplicacao } = await cenarioGestorDesativado();
+    expect(await aplicacao.listar(gestor)).toEqual([]);
+    expect(await aplicacao.consultarPanorama(gestor, "OBR-1")).toBeUndefined();
+  });
+
+  it("com o diretório fora do ar, recusa escrita e mantém a consulta", async () => {
+    const { repositorio } = await cenario();
+    const foraDoAr = {
+      buscar: async () => [],
+      obter: async () => {
+        throw new Error("Keycloak indisponível");
+      },
+    };
+    const aplicacao = new ObraAplicacao(repositorio, foraDoAr);
+    expect((await aplicacao.vincular(gestor, "OBR-1", "PADRAO-1", "Cliente", 0)).tipo).toBe(
+      "FalhaAoGravar",
+    );
+    expect(
+      (await aplicacao.alterarSituacao(gestor, "OBR-1", "Cancelada", JUSTIFICATIVA, 0)).tipo,
+    ).toBe("FalhaAoGravar");
+    expect((await aplicacao.consultarPanorama(gestor, "OBR-1"))?.codigo).toBe("OBR-1");
   });
 });

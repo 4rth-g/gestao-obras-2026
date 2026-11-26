@@ -92,7 +92,8 @@ export class ObraAplicacao {
 
   /** UC-OBR-02 Consultar obras: as do usuário (RF-OBR-13) ou todas, para o Administrador (RF-OBR-14). */
   async listar(usuario: UsuarioAutenticado): Promise<ObraListada[]> {
-    const obras = await this.obras.listar(usuario);
+    const autor = await this.autorAtivo(usuario);
+    const obras = autor === false ? [] : await this.obras.listar(usuario);
     const gestores = await this.obterUsuarios(obras.flatMap((obra) => obra.gestorId ?? []));
     return obras.map((obra) => ({
       ...obra,
@@ -106,28 +107,30 @@ export class ObraAplicacao {
     codigo: string,
   ): Promise<ConsultaPanorama | undefined> {
     const panorama = await this.obras.obterPanorama(codigo);
-    const papeis = panorama ? await this.obras.papeisDoUsuario(codigo, usuario.id) : [];
-    if (!panorama || !pode(usuario, "Consultar obra", papeis)) return undefined;
+    const acesso = await this.acesso(usuario, codigo, "leitura");
+    if (!panorama || acesso === "DiretorioIndisponivel") return undefined;
+    const { usuario: ator, papeis } = acesso; // conta inativa: sem perfis nem vínculos
+    if (!pode(ator, "Consultar obra", papeis)) return undefined;
     return {
       ...panorama,
-      transicoes: pode(usuario, "Alterar dados e situação", papeis)
+      transicoes: pode(ator, "Alterar dados e situação", papeis)
         ? transicoesPossiveis(panorama.situacao)
         : [],
-      podeConsultarHistorico: pode(usuario, "Consultar histórico", papeis),
-      podeManterVinculos: pode(usuario, "Manter vínculos e designar gestor", papeis),
-      podeAlterarDados: pode(usuario, "Alterar dados e situação", papeis),
+      podeConsultarHistorico: pode(ator, "Consultar histórico", papeis),
+      podeManterVinculos: pode(ator, "Manter vínculos e designar gestor", papeis),
+      podeAlterarDados: pode(ator, "Alterar dados e situação", papeis),
       proprietario: panorama.proprietario && {
         id: panorama.proprietario.id,
         tipoPessoa: panorama.proprietario.tipoPessoa,
         nome: panorama.proprietario.nome,
-        ...(pode(usuario, "Consultar documento do proprietário", papeis)
+        ...(pode(ator, "Consultar documento do proprietário", papeis)
           ? { documento: panorama.proprietario.documento }
           : {}),
       },
       gestorNome: panorama.gestorId
         ? ((await this.obterUsuarios([panorama.gestorId])).get(panorama.gestorId)?.nome ?? null)
         : null,
-      indicadores: indicadoresVisiveis(usuario, papeis),
+      indicadores: indicadoresVisiveis(ator, papeis),
     };
   }
 
@@ -171,8 +174,10 @@ export class ObraAplicacao {
   ): Promise<ResultadoObra> {
     const obra = await this.obras.obterParaAtualizacao(codigo);
     if (!obra) return falha("ObraNaoEncontrada");
-    const papeis = await this.obras.papeisDoUsuario(codigo, usuario.id);
-    if (!pode(usuario, "Alterar dados e situação", papeis)) return falha("SemPermissao");
+    const acesso = await this.acesso(usuario, codigo, "escrita");
+    if (acesso === "DiretorioIndisponivel") return falha("FalhaAoGravar");
+    if (!pode(acesso.usuario, "Alterar dados e situação", acesso.papeis))
+      return falha("SemPermissao");
     if (obra.versao !== versao) return falha("Conflito");
 
     const resultado = obra.transicionar(destino, justificativa, this.hoje());
@@ -308,8 +313,10 @@ export class ObraAplicacao {
   ): Promise<ResultadoDadosGerais> {
     const obra = await this.obras.obterParaAtualizacao(codigo);
     if (!obra) return falha("ObraNaoEncontrada");
-    const papeis = await this.obras.papeisDoUsuario(codigo, usuario.id);
-    if (!pode(usuario, "Alterar dados e situação", papeis)) return falha("SemPermissao");
+    const acesso = await this.acesso(usuario, codigo, "escrita");
+    if (acesso === "DiretorioIndisponivel") return falha("FalhaAoGravar");
+    if (!pode(acesso.usuario, "Alterar dados e situação", acesso.papeis))
+      return falha("SemPermissao");
     if (situacaoEncerrada(obra.situacao)) return falha("ObraEncerrada");
     if (obra.versao !== versao) return falha("Conflito");
     if (profissionalId && !(await this.obras.obterProfissional(profissionalId))) {
@@ -339,8 +346,11 @@ export class ObraAplicacao {
   private async prepararVinculos(usuario: UsuarioAutenticado, codigo: string, versao?: number) {
     const panorama = await this.obras.obterPanorama(codigo);
     if (!panorama) return falha("ObraNaoEncontrada");
-    const papeis = await this.obras.papeisDoUsuario(codigo, usuario.id);
-    if (!pode(usuario, "Manter vínculos e designar gestor", papeis)) return falha("SemPermissao");
+    const acesso = await this.acesso(usuario, codigo, versao === undefined ? "leitura" : "escrita");
+    if (acesso === "DiretorioIndisponivel") return falha("FalhaAoGravar");
+    if (!pode(acesso.usuario, "Manter vínculos e designar gestor", acesso.papeis)) {
+      return falha("SemPermissao");
+    }
     if (versao !== undefined && situacaoEncerrada(panorama.situacao)) return falha("ObraEncerrada");
     if (versao !== undefined && versao !== panorama.versao) return falha("Conflito");
     const vigentes = await this.obras.listarVinculos(codigo);
@@ -358,6 +368,30 @@ export class ObraAplicacao {
       return gravou ? { tipo: "VinculosAlterados" } : falha("Conflito");
     } catch {
       return falha("FalhaAoGravar");
+    }
+  }
+
+  /**
+   * RF-OBR-35: o token pode continuar válido depois que a conta é desativada; por isso a conta
+   * do autor é conferida no diretório a cada operação. Conta inativa perde perfis e vínculos.
+   * Se o diretório não responder, leituras seguem com o token e escritas são recusadas.
+   */
+  private async acesso(
+    usuario: UsuarioAutenticado,
+    codigo: string,
+    tipo: "leitura" | "escrita",
+  ): Promise<{ usuario: UsuarioAutenticado; papeis: PapelObra[] } | "DiretorioIndisponivel"> {
+    const ativo = await this.autorAtivo(usuario);
+    if (ativo === "indisponivel" && tipo === "escrita") return "DiretorioIndisponivel";
+    if (ativo === false) return { usuario: { ...usuario, perfis: [] }, papeis: [] };
+    return { usuario, papeis: await this.obras.papeisDoUsuario(codigo, usuario.id) };
+  }
+
+  private async autorAtivo(usuario: UsuarioAutenticado): Promise<boolean | "indisponivel"> {
+    try {
+      return (await this.diretorio.obter(usuario.id))?.ativo ?? false;
+    } catch {
+      return "indisponivel";
     }
   }
 

@@ -3,6 +3,9 @@ import { PERFIS_ACESSO, type PerfilAcesso } from "../../compartilhado/usuario.ts
 import { lerAmbiente } from "../../servidor/config.ts";
 import type { DiretorioUsuarios, UsuarioDiretorio } from "../control/diretorio-usuarios.ts";
 
+/** Limite de cada chamada ao Keycloak; estourado, a operação segue as regras de indisponibilidade. */
+const LIMITE_MS = 5000;
+
 type UsuarioKeycloak = {
   id: string;
   username: string;
@@ -58,6 +61,7 @@ export class DiretorioUsuariosKeycloak implements DiretorioUsuarios {
     const api = this.emissor.replace("/realms/", "/admin/realms/");
     const resposta = await fetch(`${api}${caminho}`, {
       headers: { authorization: `Bearer ${await this.obterToken()}` },
+      signal: AbortSignal.timeout(LIMITE_MS),
     });
     if (resposta.status === 404) return undefined as T;
     if (!resposta.ok) throw new Error(`Keycloak respondeu ${resposta.status} em ${caminho}`);
@@ -69,6 +73,7 @@ export class DiretorioUsuariosKeycloak implements DiretorioUsuarios {
     const { KEYCLOAK_CLIENTE_SERVIDOR, KEYCLOAK_SEGREDO_SERVIDOR } = lerAmbiente();
     const resposta = await fetch(`${this.emissor}/protocol/openid-connect/token`, {
       method: "POST",
+      signal: AbortSignal.timeout(LIMITE_MS),
       body: new URLSearchParams({
         grant_type: "client_credentials",
         client_id: KEYCLOAK_CLIENTE_SERVIDOR,

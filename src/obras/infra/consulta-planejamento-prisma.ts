@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import type { UsuarioAutenticado } from "../../compartilhado/usuario.ts";
 import { PrismaService } from "../../servidor/prisma.service.ts";
 import {
@@ -9,11 +9,24 @@ import {
   type SituacaoObra,
 } from "../control/contexto-planejamento.ts";
 import { papelObraValido } from "../entity/papel-obra.ts";
+import { DIRETORIO_USUARIOS, type DiretorioUsuarios } from "../control/diretorio-usuarios.ts";
 
 /** Fonte oficial de Obras; compartilha a transação aberta pelo cadastro de Etapa. */
 @Injectable()
 export class ConsultaPlanejamentoPrisma implements ConsultaObrasPlanejamento {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Inject(DIRETORIO_USUARIOS) private readonly diretorio: DiretorioUsuarios,
+  ) {}
+
+  /** RF-OBR-35: conta atual no diretório; se ele não responder, a conta é tratada como inativa. */
+  private async contaAtiva(usuario: UsuarioAutenticado): Promise<boolean> {
+    try {
+      return (await this.diretorio.obter(usuario.id))?.ativo ?? false;
+    } catch {
+      return false;
+    }
+  }
 
   async consultarContexto(
     codigo: string,
@@ -31,7 +44,7 @@ export class ConsultaPlanejamentoPrisma implements ConsultaObrasPlanejamento {
       where: { codigo },
       include: { vinculos: { where: { usuarioId: usuario.id, revogadoEm: null } } },
     });
-    return obra ? this.montarContexto(obra, usuario) : undefined;
+    return obra ? this.montarContexto(obra, usuario, await this.contaAtiva(usuario)) : undefined;
   }
 
   private montarContexto(
@@ -44,6 +57,7 @@ export class ConsultaPlanejamentoPrisma implements ConsultaObrasPlanejamento {
       vinculos: readonly { papel: string }[];
     },
     usuario: UsuarioAutenticado,
+    ativo: boolean,
   ): ContextoObraPlanejamento | undefined {
     if (!usuario.id) return undefined;
     if (!(SITUACOES_OBRA as readonly string[]).includes(obra.situacao))
@@ -60,7 +74,7 @@ export class ConsultaPlanejamentoPrisma implements ConsultaObrasPlanejamento {
       situacao: obra.situacao as SituacaoObra,
       usuario: {
         id: usuario.id,
-        ativo: true,
+        ativo,
         administrador,
         gestor: usuario.perfis.includes("gestor"),
       },
@@ -96,7 +110,8 @@ export class ConsultaPlanejamentoPrisma implements ConsultaObrasPlanejamento {
       include: { vinculos: { where: { usuarioId: usuario.id, revogadoEm: null } } },
     });
     // Lê Obras e vínculos em lote, sem uma nova consulta por Obra.
-    const contextos = obras.map((obra) => this.montarContexto(obra, usuario));
+    const ativo = await this.contaAtiva(usuario);
+    const contextos = obras.map((obra) => this.montarContexto(obra, usuario, ativo));
     return contextos.filter(
       (contexto): contexto is ContextoObraPlanejamento => contexto !== undefined,
     );
