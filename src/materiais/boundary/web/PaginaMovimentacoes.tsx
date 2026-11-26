@@ -136,25 +136,24 @@ export function PaginaMovimentacoes() {
     <section>
       <h1>Materiais e Estoque — Entradas e Transferências</h1>
 
-      <label>
-        Obra{" "}
-        <select
-          value={obraCodigo}
-          onChange={(e) => {
-            limparMensagens();
-            setObraCodigo(e.target.value);
-            formEntrada.setValue("obraCodigo", e.target.value);
-            formTransf.setValue("obraCodigo", e.target.value);
-          }}
-        >
-          <option value="">Selecione uma obra…</option>
-          {obras.data?.map((o) => (
-            <option key={o.codigo} value={o.codigo}>
-              {o.codigo} — {o.nome}
-            </option>
-          ))}
-        </select>
-      </label>
+      <label htmlFor="mov-obra">Obra</label>
+      <select
+        id="mov-obra"
+        value={obraCodigo}
+        onChange={(e) => {
+          limparMensagens();
+          setObraCodigo(e.target.value);
+          formEntrada.setValue("obraCodigo", e.target.value);
+          formTransf.setValue("obraCodigo", e.target.value);
+        }}
+      >
+        <option value="">Selecione uma obra…</option>
+        {obras.data?.map((o) => (
+          <option key={o.codigo} value={o.codigo}>
+            {o.codigo} — {o.nome}
+          </option>
+        ))}
+      </select>
 
       {aviso && <p role="status">{aviso}</p>}
       {erroOperacao && <p role="alert">{erroOperacao}</p>}
@@ -164,44 +163,39 @@ export function PaginaMovimentacoes() {
           <h2>Registrar Entrada (T-MAT-3)</h2>
           <form onSubmit={formEntrada.handleSubmit(submeterEntrada)} noValidate>
             <input type="hidden" {...formEntrada.register("obraCodigo")} value={obraCodigo} />
-            <label>
-              Depósito{" "}
-              <select {...formEntrada.register("depositoId")}>
-                <option value="">Selecione…</option>
-                {depositos.data?.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.nome}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <label htmlFor="ent-deposito">Depósito</label>
+            <select id="ent-deposito" {...formEntrada.register("depositoId")}>
+              <option value="">Selecione…</option>
+              {depositos.data?.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.nome}
+                </option>
+              ))}
+            </select>
             {formEntrada.formState.errors.depositoId && (
               <p role="alert">{formEntrada.formState.errors.depositoId.message}</p>
             )}
 
-            <label>
-              Material{" "}
-              <select {...formEntrada.register("materialId")}>
-                <option value="">Selecione…</option>
-                {catalogo.data?.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.codigoInterno} — {m.descricaoPadronizada} ({m.unidadeEstoque})
-                  </option>
-                ))}
-              </select>
-            </label>
+            <label htmlFor="ent-material">Material</label>
+            <select id="ent-material" {...formEntrada.register("materialId")}>
+              <option value="">Selecione…</option>
+              {catalogo.data?.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.codigoInterno} — {m.descricaoPadronizada} ({m.unidadeEstoque})
+                </option>
+              ))}
+            </select>
             {formEntrada.formState.errors.materialId && (
               <p role="alert">{formEntrada.formState.errors.materialId.message}</p>
             )}
 
-            <label>
-              Quantidade de entrada{" "}
-              <input
-                type="number"
-                step="0.0001"
-                {...formEntrada.register("quantidade", { valueAsNumber: true })}
-              />
-            </label>
+            <label htmlFor="ent-quantidade">Quantidade de entrada</label>
+            <input
+              id="ent-quantidade"
+              type="number"
+              step="0.0001"
+              {...formEntrada.register("quantidade", { valueAsNumber: true })}
+            />
             {formEntrada.formState.errors.quantidade && (
               <p role="alert">{formEntrada.formState.errors.quantidade.message}</p>
             )}
@@ -214,59 +208,52 @@ export function PaginaMovimentacoes() {
           <h2>Transferir entre Depósitos</h2>
           <form onSubmit={formTransf.handleSubmit(submeterTransferencia)} noValidate>
             <input type="hidden" {...formTransf.register("obraCodigo")} value={obraCodigo} />
-            <label>
-              Depósito de origem{" "}
-              <select {...formTransf.register("depositoOrigemId")}>
-                <option value="">Selecione…</option>
-                {depositos.data?.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.nome}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <label htmlFor="transf-origem">Depósito de origem</label>
+            <select id="transf-origem" {...formTransf.register("depositoOrigemId")}>
+              <option value="">Selecione…</option>
+              {depositos.data?.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.nome}
+                </option>
+              ))}
+            </select>
             {formTransf.formState.errors.depositoOrigemId && (
               <p role="alert">{formTransf.formState.errors.depositoOrigemId.message}</p>
             )}
 
-            <label>
-              Depósito de destino{" "}
-              <select {...formTransf.register("depositoDestinoId")}>
-                <option value="">Selecione…</option>
-                {depositos.data?.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.nome}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <label htmlFor="transf-destino">Depósito de destino</label>
+            <select id="transf-destino" {...formTransf.register("depositoDestinoId")}>
+              <option value="">Selecione…</option>
+              {depositos.data?.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.nome}
+                </option>
+              ))}
+            </select>
             {formTransf.formState.errors.depositoDestinoId && (
               <p role="alert">{formTransf.formState.errors.depositoDestinoId.message}</p>
             )}
 
-            <label>
-              Material da transferência{" "}
-              <select {...formTransf.register("materialId")}>
-                <option value="">Selecione…</option>
-                {catalogo.data?.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.codigoInterno} — {m.descricaoPadronizada}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <label htmlFor="transf-material">Material da transferência</label>
+            <select id="transf-material" {...formTransf.register("materialId")}>
+              <option value="">Selecione…</option>
+              {catalogo.data?.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.codigoInterno} — {m.descricaoPadronizada}
+                </option>
+              ))}
+            </select>
             {formTransf.formState.errors.materialId && (
               <p role="alert">{formTransf.formState.errors.materialId.message}</p>
             )}
 
-            <label>
-              Quantidade a transferir{" "}
-              <input
-                type="number"
-                step="0.0001"
-                {...formTransf.register("quantidade", { valueAsNumber: true })}
-              />
-            </label>
+            <label htmlFor="transf-quantidade">Quantidade a transferir</label>
+            <input
+              id="transf-quantidade"
+              type="number"
+              step="0.0001"
+              {...formTransf.register("quantidade", { valueAsNumber: true })}
+            />
             {formTransf.formState.errors.quantidade && (
               <p role="alert">{formTransf.formState.errors.quantidade.message}</p>
             )}
