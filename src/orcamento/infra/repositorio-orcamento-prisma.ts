@@ -116,7 +116,7 @@ export class RepositorioOrcamentoPrisma implements RepositorioOrcamento {
           versoes: {
             create: {
               numero: 1,
-              situacao: "Aprovado",
+              situacao: "Vigente",
               vigente: true,
               justificativa: comando.justificativa,
               autorId: comando.autorId,
@@ -167,14 +167,14 @@ export class RepositorioOrcamentoPrisma implements RepositorioOrcamento {
 
       await tx.versaoOrcamento.updateMany({
         where: { orcamentoId: existente.id, vigente: true },
-        data: { vigente: false, situacao: "Histórico" },
+        data: { vigente: false, situacao: "Substituída" },
       });
 
       const novaVersaoLinha = await tx.versaoOrcamento.create({
         data: {
           orcamentoId: existente.id,
           numero: proximoNumero,
-          situacao: "Aprovado",
+          situacao: "Vigente",
           vigente: true,
           justificativa: comando.justificativa,
           autorId: comando.autorId,

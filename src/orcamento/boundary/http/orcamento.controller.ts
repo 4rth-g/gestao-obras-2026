@@ -14,6 +14,7 @@ import {
 import { ApiBearerAuth, ApiBody, ApiTags } from "@nestjs/swagger";
 import { z } from "zod";
 import type { UsuarioAutenticado } from "../../../compartilhado/usuario.ts";
+import { CONSULTA_PLANEJAMENTO, type ConsultaPlanejamento } from "../../../planejamento/api.ts";
 import { UsuarioAtual } from "../../../servidor/autenticacao/decoradores.ts";
 import { PrismaService } from "../../../servidor/prisma.service.ts";
 import {
@@ -38,6 +39,7 @@ export class OrcamentoController {
   constructor(
     @Inject(CONSULTA_OBRAS_PLANEJAMENTO) private readonly obras: ConsultaObrasPlanejamento,
     @Inject(REPOSITORIO_ORCAMENTO) private readonly orcamentos: RepositorioOrcamento,
+    @Inject(CONSULTA_PLANEJAMENTO) private readonly planejamento: ConsultaPlanejamento,
     private readonly prisma: PrismaService,
   ) {}
 
@@ -54,6 +56,7 @@ export class OrcamentoController {
 
     switch (r.tipo) {
       case "Consultado":
+      case "ConsultadoResumoCliente":
         return r;
       case "ObraNaoEncontrada":
         throw new NotFoundException(r);
@@ -73,7 +76,11 @@ export class OrcamentoController {
       typeof corpo === "object" && corpo !== null ? { ...corpo, obraCodigo } : { obraCodigo };
 
     const r = await this.prisma.transacionar(() =>
-      cadastrarOrcamento({ obras: this.obras, orcamentos: this.orcamentos }, usuario, entrada),
+      cadastrarOrcamento(
+        { obras: this.obras, orcamentos: this.orcamentos, planejamento: this.planejamento },
+        usuario,
+        entrada,
+      ),
     );
 
     switch (r.tipo) {
@@ -102,7 +109,7 @@ export class OrcamentoController {
   ) {
     const r = await this.prisma.transacionar(() =>
       revisarOrcamento(
-        { obras: this.obras, orcamentos: this.orcamentos },
+        { obras: this.obras, orcamentos: this.orcamentos, planejamento: this.planejamento },
         usuario,
         obraCodigo,
         corpo,
