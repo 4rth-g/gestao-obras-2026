@@ -13,14 +13,23 @@ import {
 import { ApiBearerAuth, ApiBody, ApiTags } from "@nestjs/swagger";
 import { z } from "zod";
 import type { UsuarioAutenticado } from "../../../compartilhado/usuario.ts";
+import { UsuarioAtual } from "../../../servidor/autenticacao/decoradores.ts";
 import {
   CONSULTA_OBRAS_PLANEJAMENTO,
   type ConsultaObrasPlanejamento,
 } from "../../control/fonte-obras.ts";
-import { UsuarioAtual } from "../../../servidor/autenticacao/decoradores.ts";
+import {
+  CONSULTA_PLANEJAMENTO,
+  type ConsultaPlanejamento,
+} from "../../control/fonte-planejamento.ts";
+import {
+  PUBLICADOR_SAIDA_ORCAMENTO,
+  type PublicadorSaidaOrcamento,
+} from "../../control/integracao-orcamento.ts";
 import {
   confirmarRecebimentoTransferencia,
   registrarEntradaMaterial,
+  registrarSaidaMaterial,
   registrarTransferenciaMaterial,
   type ResultadoMovimentacao,
 } from "../../control/movimentar-materiais.ts";
@@ -30,6 +39,7 @@ import {
 } from "../../control/repositorio-materiais.ts";
 import {
   esquemaRegistrarEntrada,
+  esquemaRegistrarSaida,
   esquemaRegistrarTransferencia,
 } from "../../entity/esquema-movimentacao.ts";
 
@@ -50,6 +60,34 @@ function responderMovimentacao(res: ResultadoMovimentacao) {
   }
 }
 
+function extrairAtividadesDoPlano(plano: unknown): { id: string; nome: string }[] {
+  if (!plano || typeof plano !== "object") return [];
+  const obj = plano as Record<string, unknown>;
+  const resultado: { id: string; nome: string }[] = [];
+
+  const coletar = (lista: unknown) => {
+    if (!Array.isArray(lista)) return;
+    for (const item of lista) {
+      if (item && typeof item === "object") {
+        const reg = item as Record<string, unknown>;
+        if (typeof reg.id === "string" && typeof reg.nome === "string") {
+          resultado.push({ id: reg.id, nome: reg.nome });
+        }
+      }
+    }
+  };
+
+  coletar(obj.atividades);
+  if (Array.isArray(obj.etapas)) {
+    for (const etapa of obj.etapas) {
+      if (etapa && typeof etapa === "object") {
+        coletar((etapa as Record<string, unknown>).atividades);
+      }
+    }
+  }
+  return resultado;
+}
+
 @ApiTags("materiais")
 @ApiBearerAuth()
 @Controller("api/materiais")
@@ -57,6 +95,8 @@ export class MateriaisController {
   constructor(
     @Inject(REPOSITORIO_MATERIAIS) private readonly repo: RepositorioMateriais,
     @Inject(CONSULTA_OBRAS_PLANEJAMENTO) private readonly obras: ConsultaObrasPlanejamento,
+    @Inject(CONSULTA_PLANEJAMENTO) private readonly planejamento: ConsultaPlanejamento,
+    @Inject(PUBLICADOR_SAIDA_ORCAMENTO) private readonly orcamento: PublicadorSaidaOrcamento,
   ) {}
 
   @Get("catalogo")
@@ -69,6 +109,18 @@ export class MateriaisController {
     return this.repo.listarDepositosDaObra(codigo);
   }
 
+  @Get("obras/:codigo/reservas-ativas")
+  listarReservasAtivas(@Param("codigo") codigo: string) {
+    return this.repo.listarReservasAtivasDaObra(codigo);
+  }
+
+  @Get("obras/:codigo/atividades")
+  async listarAtividades(@Param("codigo") codigo: string, @UsuarioAtual() usuario: UsuarioAutenticado) {
+    const res = await this.planejamento.consultarPlano(usuario, codigo);
+    if (res.tipo !== "PlanoDisponibilizado") return [];
+    return extrairAtividadesDoPlano(res.plano);
+  }
+
   @Get("obras/:codigo/transferencias-pendentes")
   listarTransferenciasPendentes(@Param("codigo") codigo: string) {
     return this.repo.listarTransferenciasPendentes(codigo);
@@ -79,6 +131,21 @@ export class MateriaisController {
   async registrarEntrada(@Body() corpo: unknown, @UsuarioAtual() usuario: UsuarioAutenticado) {
     return responderMovimentacao(
       await registrarEntradaMaterial(this.repo, this.obras, usuario, corpo),
+    );
+  }
+
+  @Post("saidas")
+  @ApiBody({ schema: z.toJSONSchema(esquemaRegistrarSaida, { io: "input" }) as object })
+  async registrarSaida(@Body() corpo: unknown, @UsuarioAtual() usuario: UsuarioAutenticado) {
+    return responderMovimentacao(
+      await registrarSaidaMaterial(
+        this.repo,
+        this.obras,
+        this.planejamento,
+        this.orcamento,
+        usuario,
+        corpo,
+      ),
     );
   }
 
