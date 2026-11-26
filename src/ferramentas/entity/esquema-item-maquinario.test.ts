@@ -1,11 +1,7 @@
-
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import {
-  esquemaCadastroItemMaquinario,
-  esquemaItemMaquinario,
-} from "./esquema-item-maquinario.ts";
+import { esquemaCadastroItemMaquinario, esquemaItemMaquinario } from "./esquema-item-maquinario.ts";
 
 const dadosValidos = {
   descricao: "Betoneira",
@@ -17,15 +13,13 @@ const dadosValidos = {
 };
 
 test("cadastro nao exige codigo", () => {
-  const resultado =
-    esquemaCadastroItemMaquinario.safeParse(dadosValidos);
+  const resultado = esquemaCadastroItemMaquinario.safeParse(dadosValidos);
 
   assert.equal(resultado.success, true);
 });
 
 test("item cadastrado exige codigo e ativo", () => {
-  const semCodigo =
-    esquemaItemMaquinario.safeParse(dadosValidos);
+  const semCodigo = esquemaItemMaquinario.safeParse(dadosValidos);
 
   const completo = esquemaItemMaquinario.safeParse({
     ...dadosValidos,
@@ -38,39 +32,34 @@ test("item cadastrado exige codigo e ativo", () => {
 });
 
 test("equipamento exige identificacao", () => {
-  const resultado =
-    esquemaCadastroItemMaquinario.safeParse({
-      ...dadosValidos,
-      identificacao: undefined,
-    });
+  const resultado = esquemaCadastroItemMaquinario.safeParse({
+    ...dadosValidos,
+    identificacao: undefined,
+  });
 
   assert.equal(resultado.success, false);
 });
 
 test("item proprio exige diaria nao negativa", () => {
-  const semDiaria =
-    esquemaCadastroItemMaquinario.safeParse({
-      ...dadosValidos,
-      diaria: undefined,
-    });
+  const semDiaria = esquemaCadastroItemMaquinario.safeParse({
+    ...dadosValidos,
+    diaria: undefined,
+  });
 
-  const diariaZero =
-    esquemaCadastroItemMaquinario.safeParse({
-      ...dadosValidos,
-      diaria: 0,
-    });
+  const diariaZero = esquemaCadastroItemMaquinario.safeParse({
+    ...dadosValidos,
+    diaria: 0,
+  });
 
-  const diariaNegativa =
-    esquemaCadastroItemMaquinario.safeParse({
-      ...dadosValidos,
-      diaria: -10,
-    });
+  const diariaNegativa = esquemaCadastroItemMaquinario.safeParse({
+    ...dadosValidos,
+    diaria: -10,
+  });
 
   assert.equal(semDiaria.success, false);
   assert.equal(diariaZero.success, true);
   assert.equal(diariaNegativa.success, false);
 });
-
 
 test("item locado exige itemPedidoId", () => {
   const resultado = esquemaCadastroItemMaquinario.safeParse({
@@ -84,11 +73,7 @@ test("item locado exige itemPedidoId", () => {
   assert.equal(resultado.success, false);
 
   if (!resultado.success) {
-    assert.ok(
-      resultado.error.issues.some(
-        (erro) => erro.path.includes("itemPedidoId")
-      )
-    );
+    assert.ok(resultado.error.issues.some((erro) => erro.path.includes("itemPedidoId")));
   }
 });
 

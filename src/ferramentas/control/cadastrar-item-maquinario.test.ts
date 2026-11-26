@@ -2,15 +2,11 @@ import type { ConsultaLocacao } from "./consulta-locacao.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { cadastrarItemMaquinario } from
-  "./cadastrar-item-maquinario.ts";
+import { cadastrarItemMaquinario } from "./cadastrar-item-maquinario.ts";
 
-import { IdentificacaoDuplicadaError } from
-  "./repositorio-itens-maquinario.ts";
+import { IdentificacaoDuplicadaError } from "./repositorio-itens-maquinario.ts";
 
-import type { RepositorioItensMaquinario } from
-  "./repositorio-itens-maquinario";
-
+import type { RepositorioItensMaquinario } from "./repositorio-itens-maquinario";
 
 const dadosValidos = {
   descricao: "Betoneira",
@@ -21,9 +17,7 @@ const dadosValidos = {
   diaria: 80,
 };
 
-
-const itemPedidoId =
-  "123e4567-e89b-42d3-a456-426614174000";
+const itemPedidoId = "123e4567-e89b-42d3-a456-426614174000";
 
 const dadosLocados = {
   descricao: "Betoneira locada",
@@ -34,11 +28,7 @@ const dadosLocados = {
   itemPedidoId,
 };
 
-
-
-function criarRepositorioFalso(
-  identificacaoEmUso = false
-) {
+function criarRepositorioFalso(identificacaoEmUso = false) {
   const chamadas = {
     consultas: 0,
     cadastros: 0,
@@ -59,15 +49,10 @@ function criarRepositorioFalso(
   return { repositorio, chamadas };
 }
 
-
 test("cadastra item com identificacao disponivel", async () => {
-  const { repositorio, chamadas } =
-    criarRepositorioFalso(false);
+  const { repositorio, chamadas } = criarRepositorioFalso(false);
 
-  const resultado = await cadastrarItemMaquinario(
-    dadosValidos,
-    repositorio
-  );
+  const resultado = await cadastrarItemMaquinario(dadosValidos, repositorio);
 
   assert.deepEqual(resultado, {
     tipo: "Cadastrado",
@@ -78,15 +63,10 @@ test("cadastra item com identificacao disponivel", async () => {
   assert.equal(chamadas.cadastros, 1);
 });
 
-
 test("rejeita identificacao em uso", async () => {
-  const { repositorio, chamadas } =
-    criarRepositorioFalso(true);
+  const { repositorio, chamadas } = criarRepositorioFalso(true);
 
-  const resultado = await cadastrarItemMaquinario(
-    dadosValidos,
-    repositorio
-  );
+  const resultado = await cadastrarItemMaquinario(dadosValidos, repositorio);
 
   assert.deepEqual(resultado, {
     tipo: "IdentificacaoEmUso",
@@ -96,17 +76,15 @@ test("rejeita identificacao em uso", async () => {
   assert.equal(chamadas.cadastros, 0);
 });
 
-
 test("rejeita dados invalidos sem consultar banco", async () => {
-  const { repositorio, chamadas } =
-    criarRepositorioFalso();
+  const { repositorio, chamadas } = criarRepositorioFalso();
 
   const resultado = await cadastrarItemMaquinario(
     {
       ...dadosValidos,
       descricao: "AB",
     },
-    repositorio
+    repositorio,
   );
 
   assert.equal(resultado.tipo, "DadosInvalidos");
@@ -115,20 +93,15 @@ test("rejeita dados invalidos sem consultar banco", async () => {
   assert.equal(chamadas.cadastros, 0);
 });
 
-
 test("retorna erro interno quando o repositorio falha", async () => {
-  const { repositorio, chamadas } =
-    criarRepositorioFalso();
+  const { repositorio, chamadas } = criarRepositorioFalso();
 
   repositorio.cadastrar = async () => {
     chamadas.cadastros++;
     throw new Error("Banco indisponivel");
   };
 
-  const resultado = await cadastrarItemMaquinario(
-    dadosValidos,
-    repositorio
-  );
+  const resultado = await cadastrarItemMaquinario(dadosValidos, repositorio);
 
   assert.deepEqual(resultado, {
     tipo: "ErroInterno",
@@ -138,20 +111,15 @@ test("retorna erro interno quando o repositorio falha", async () => {
   assert.equal(chamadas.cadastros, 1);
 });
 
-
 test("rejeita identificacao duplicada durante gravacao", async () => {
-  const { repositorio, chamadas } =
-    criarRepositorioFalso(false);
+  const { repositorio, chamadas } = criarRepositorioFalso(false);
 
   repositorio.cadastrar = async () => {
     chamadas.cadastros++;
     throw new IdentificacaoDuplicadaError();
   };
 
-  const resultado = await cadastrarItemMaquinario(
-    dadosValidos,
-    repositorio
-  );
+  const resultado = await cadastrarItemMaquinario(dadosValidos, repositorio);
 
   assert.deepEqual(resultado, {
     tipo: "IdentificacaoEmUso",
@@ -161,11 +129,8 @@ test("rejeita identificacao duplicada durante gravacao", async () => {
   assert.equal(chamadas.cadastros, 1);
 });
 
-
-
 test("cadastra item locado quando COM aprova", async () => {
-  const { repositorio, chamadas } =
-    criarRepositorioFalso();
+  const { repositorio, chamadas } = criarRepositorioFalso();
 
   const consulta: ConsultaLocacao = {
     async verificarItemPedido(id) {
@@ -174,11 +139,7 @@ test("cadastra item locado quando COM aprova", async () => {
     },
   };
 
-  const resultado = await cadastrarItemMaquinario(
-    dadosLocados,
-    repositorio,
-    consulta
-  );
+  const resultado = await cadastrarItemMaquinario(dadosLocados, repositorio, consulta);
 
   assert.deepEqual(resultado, {
     tipo: "Cadastrado",
@@ -188,10 +149,8 @@ test("cadastra item locado quando COM aprova", async () => {
   assert.equal(chamadas.cadastros, 1);
 });
 
-
 test("rejeita item locado com pedido inexistente", async () => {
-  const { repositorio, chamadas } =
-    criarRepositorioFalso();
+  const { repositorio, chamadas } = criarRepositorioFalso();
 
   const consulta: ConsultaLocacao = {
     async verificarItemPedido() {
@@ -199,11 +158,7 @@ test("rejeita item locado com pedido inexistente", async () => {
     },
   };
 
-  const resultado = await cadastrarItemMaquinario(
-    dadosLocados,
-    repositorio,
-    consulta
-  );
+  const resultado = await cadastrarItemMaquinario(dadosLocados, repositorio, consulta);
 
   assert.deepEqual(resultado, {
     tipo: "DadosInvalidos",
@@ -213,10 +168,8 @@ test("rejeita item locado com pedido inexistente", async () => {
   assert.equal(chamadas.cadastros, 0);
 });
 
-
 test("rejeita item locado com pedido nao elegivel", async () => {
-  const { repositorio, chamadas } =
-    criarRepositorioFalso();
+  const { repositorio, chamadas } = criarRepositorioFalso();
 
   const consulta: ConsultaLocacao = {
     async verificarItemPedido() {
@@ -224,11 +177,7 @@ test("rejeita item locado com pedido nao elegivel", async () => {
     },
   };
 
-  const resultado = await cadastrarItemMaquinario(
-    dadosLocados,
-    repositorio,
-    consulta
-  );
+  const resultado = await cadastrarItemMaquinario(dadosLocados, repositorio, consulta);
 
   assert.deepEqual(resultado, {
     tipo: "DadosInvalidos",
@@ -238,16 +187,10 @@ test("rejeita item locado com pedido nao elegivel", async () => {
   assert.equal(chamadas.cadastros, 0);
 });
 
-
-
 test("UC-FER-01: nao cadastra locado sem consulta COM", async () => {
-  const { repositorio, chamadas } =
-    criarRepositorioFalso();
+  const { repositorio, chamadas } = criarRepositorioFalso();
 
-  const resultado = await cadastrarItemMaquinario(
-    dadosLocados,
-    repositorio
-  );
+  const resultado = await cadastrarItemMaquinario(dadosLocados, repositorio);
 
   assert.deepEqual(resultado, {
     tipo: "ErroInterno",
@@ -258,8 +201,7 @@ test("UC-FER-01: nao cadastra locado sem consulta COM", async () => {
 });
 
 test("UC-FER-01: nao cadastra locado se COM falhar", async () => {
-  const { repositorio, chamadas } =
-    criarRepositorioFalso();
+  const { repositorio, chamadas } = criarRepositorioFalso();
 
   const consulta: ConsultaLocacao = {
     async verificarItemPedido() {
@@ -267,11 +209,7 @@ test("UC-FER-01: nao cadastra locado se COM falhar", async () => {
     },
   };
 
-  const resultado = await cadastrarItemMaquinario(
-    dadosLocados,
-    repositorio,
-    consulta
-  );
+  const resultado = await cadastrarItemMaquinario(dadosLocados, repositorio, consulta);
 
   assert.deepEqual(resultado, {
     tipo: "ErroInterno",

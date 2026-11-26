@@ -1,4 +1,3 @@
-
 import { Module } from "@nestjs/common";
 
 import { ItensMaquinarioController } from "./boundary/http/itens-maquinario.controller.ts";

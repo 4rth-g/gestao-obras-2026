@@ -1,9 +1,5 @@
-
 import { describe, expect, it } from "@jest/globals";
-import {
-  BadRequestException,
-  ConflictException,
-} from "@nestjs/common";
+import { BadRequestException, ConflictException } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 
 import {
@@ -18,8 +14,7 @@ function repositorioEmMemoria(): RepositorioItensMaquinario {
   let numero = 0;
 
   return {
-    existeComIdentificacao: async (identificacao) =>
-      identificacoes.has(identificacao),
+    existeComIdentificacao: async (identificacao) => identificacoes.has(identificacao),
 
     cadastrar: async (dados) => {
       if (dados.identificacao) {
@@ -72,9 +67,7 @@ describe("ItensMaquinarioController", () => {
 
     await controller.cadastrar(corpoValido);
 
-    await expect(
-      controller.cadastrar(corpoValido),
-    ).rejects.toBeInstanceOf(ConflictException);
+    await expect(controller.cadastrar(corpoValido)).rejects.toBeInstanceOf(ConflictException);
   });
 
   it("rejeita dados invalidos com 400", async () => {

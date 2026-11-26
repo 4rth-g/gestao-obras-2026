@@ -1,4 +1,3 @@
-
 import {
   BadRequestException,
   Body,
@@ -40,10 +39,7 @@ export class ItensMaquinarioController {
     }) as object,
   })
   async cadastrar(@Body() corpo: unknown) {
-    const resultado = await cadastrarItemMaquinario(
-      corpo,
-      this.itens,
-    );
+    const resultado = await cadastrarItemMaquinario(corpo, this.itens);
 
     switch (resultado.tipo) {
       case "Cadastrado":
