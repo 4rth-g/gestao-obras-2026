@@ -17,6 +17,7 @@ import {
   enviarCadastroOrcamento,
   enviarRevisaoOrcamento,
 } from "./cliente-orcamento.ts";
+import { LivroRazaoCustos } from "./LivroRazaoCustos.tsx";
 
 type LinhaFormulario = {
   idLocal: number;
@@ -675,6 +676,7 @@ export function PaginaOrcamento() {
               </div>
             </form>
           )}
+          <LivroRazaoCustos obraCodigo={obraCodigo} />
         </>
       )}
     </section>

@@ -102,3 +102,93 @@ test("UC-ORC-01: cadastra orçamento v1 com EAP, registra revisão v2 e consulta
     (await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze()).violations,
   ).toEqual([]);
 });
+
+test("UC-ORC-02: consulta livro-razão T-ORC-3, registra estorno parcial e valida WCAG", async ({
+  page,
+  request,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Entrar" }).click();
+  await page.locator("#username").fill("admin.dev");
+  await page.locator("#password").fill("senha-dev");
+  await page.locator("#kc-login").click();
+  await expect(page.getByRole("button", { name: "Sair" })).toBeVisible();
+
+  const usuarioId = await page.evaluate(() => {
+    const chave = Object.keys(sessionStorage).find((item) => item.startsWith("oidc.user:"));
+    if (!chave) throw new Error("Sessão OIDC não encontrada.");
+    return (JSON.parse(sessionStorage.getItem(chave) ?? "{}") as { profile: { sub: string } })
+      .profile.sub;
+  });
+
+  const codigoObra = `EST-${Date.now()}`;
+  const nomeObra = `Obra Estorno E2E ${codigoObra}`;
+  const rotuloOpcao = `${codigoObra} — ${nomeObra} (Aracaju/SE)`;
+  const custoId = randomUUID();
+  const codigoCusto = `CST-2026-${String(Math.floor(100000 + Math.random() * 899999))}`;
+
+  const banco = new Client({
+    connectionString:
+      process.env.DATABASE_URL ?? "postgres://obras:obras@localhost:5432/gestao_obras",
+  });
+
+  await banco.connect();
+  try {
+    await banco.query("BEGIN");
+    await banco.query(
+      "INSERT INTO obra(codigo,nome,tipo,cidade,uf,inicio_previsto,termino_previsto) VALUES ($1,$2,'residencial','Aracaju','SE','2027-01-01','2027-12-31')",
+      [codigoObra, nomeObra],
+    );
+    await banco.query(
+      "INSERT INTO vinculo_obra(id,obra_codigo,usuario_id,papel) VALUES ($1,$2,$3,'Responsável financeiro')",
+      [randomUUID(), codigoObra, usuarioId],
+    );
+    await banco.query(
+      `INSERT INTO custo(id,codigo,obra_codigo,categoria,data_fato,origem,chave,situacao,valor,autor_id)
+       VALUES ($1,$2,$3,'Materiais','2026-11-25','COM',$4,'Realizado',1000.00,$5)`,
+      [custoId, codigoCusto, codigoObra, `REC-E2E-${randomUUID()}`, usuarioId],
+    );
+    await banco.query("COMMIT");
+  } catch (erro) {
+    await banco.query("ROLLBACK");
+    throw erro;
+  } finally {
+    await banco.end();
+  }
+
+  await page.goto("/orcamento");
+  await page.getByLabel("Obra").selectOption({ label: rotuloOpcao });
+
+  await expect(
+    page.getByRole("heading", { name: "Livro-razão de custos (T-ORC-3)" }),
+  ).toBeVisible();
+
+  const linhaCusto = page.getByRole("row", { name: new RegExp(codigoCusto) });
+  await expect(linhaCusto).toBeVisible();
+  await expect(linhaCusto).toContainText("R$ 1.000,00");
+
+  // Registra estorno parcial de R$ 400,00
+  await linhaCusto.getByRole("button", { name: "Estornar" }).click();
+
+  const formEstorno = page.getByRole("form", { name: "Formulário de estorno de custo" });
+  await expect(formEstorno).toBeVisible();
+  await formEstorno.getByLabel("Valor a estornar (R$)").fill("400,00");
+  await formEstorno
+    .getByLabel("Justificativa do estorno")
+    .fill("Devolução parcial de lote avariado na obra");
+  await formEstorno.getByRole("button", { name: "Confirmar estorno" }).click();
+
+  await expect(page.getByRole("status")).toContainText("registrado com sucesso.");
+  await expect(linhaCusto).toContainText("R$ 600,00");
+
+  // Auditoria WCAG 2.1 A/AA na tela com T-ORC-3 ativo
+  const acessibilidade = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
+  expect(acessibilidade.violations).toEqual([]);
+
+  // Endpoint HTTP bloqueia requisição sem autenticação
+  const respostaNaoAutenticada = await request.post(
+    `/api/obras/${codigoObra}/custos/${custoId}/estornos`,
+    { data: { valorCentavos: 10000, justificativa: "Sem autenticação" } },
+  );
+  expect([401, 403]).toContain(respostaNaoAutenticada.status());
+});
