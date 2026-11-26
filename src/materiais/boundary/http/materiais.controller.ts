@@ -13,13 +13,15 @@ import {
 import { ApiBearerAuth, ApiBody, ApiTags } from "@nestjs/swagger";
 import { z } from "zod";
 import type { UsuarioAutenticado } from "../../../compartilhado/usuario.ts";
+import { UsuarioAtual } from "../../../servidor/autenticacao/decoradores.ts";
 import {
   CONSULTA_OBRAS_PLANEJAMENTO,
   type ConsultaObrasPlanejamento,
 } from "../../control/fonte-obras.ts";
-import { UsuarioAtual } from "../../../servidor/autenticacao/decoradores.ts";
 import {
   confirmarRecebimentoTransferencia,
+  consultarDepositosDaObra,
+  consultarTransferenciasPendentesDaObra,
   registrarEntradaMaterial,
   registrarTransferenciaMaterial,
   type ResultadoMovimentacao,
@@ -65,13 +67,28 @@ export class MateriaisController {
   }
 
   @Get("obras/:codigo/depositos")
-  listarDepositos(@Param("codigo") codigo: string) {
-    return this.repo.listarDepositosDaObra(codigo);
+  async listarDepositos(
+    @Param("codigo") codigo: string,
+    @UsuarioAtual() usuario: UsuarioAutenticado,
+  ) {
+    const res = await consultarDepositosDaObra(this.repo, this.obras, usuario, codigo);
+    if (res.tipo === "SemPermissao") throw new ForbiddenException(res);
+    return res.dados;
   }
 
   @Get("obras/:codigo/transferencias-pendentes")
-  listarTransferenciasPendentes(@Param("codigo") codigo: string) {
-    return this.repo.listarTransferenciasPendentes(codigo);
+  async listarTransferenciasPendentes(
+    @Param("codigo") codigo: string,
+    @UsuarioAtual() usuario: UsuarioAutenticado,
+  ) {
+    const res = await consultarTransferenciasPendentesDaObra(
+      this.repo,
+      this.obras,
+      usuario,
+      codigo,
+    );
+    if (res.tipo === "SemPermissao") throw new ForbiddenException(res);
+    return res.dados;
   }
 
   @Post("entradas")

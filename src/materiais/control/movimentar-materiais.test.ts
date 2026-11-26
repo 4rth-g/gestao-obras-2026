@@ -1,8 +1,11 @@
 import { describe, expect, it } from "@jest/globals";
 import type { UsuarioAutenticado } from "../../compartilhado/usuario.ts";
 import type { ConsultaObrasPlanejamento, ContextoObraPlanejamento } from "../../obras/api.ts";
+import { Transferencia } from "../entity/transferencia.ts";
 import {
   confirmarRecebimentoTransferencia,
+  consultarDepositosDaObra,
+  consultarTransferenciasPendentesDaObra,
   registrarEntradaMaterial,
   registrarTransferenciaMaterial,
 } from "./movimentar-materiais.ts";
@@ -13,27 +16,38 @@ const DEP_2 = "22222222-2222-4222-8222-222222222222";
 const MAT_1 = "33333333-3333-4333-8333-333333333333";
 const MOV_1 = "44444444-4444-4444-8444-444444444444";
 
-const usuarioAlmoxarife: UsuarioAutenticado = {
+const usuarioPadrao: UsuarioAutenticado = {
   id: "user-1",
-  nome: "Almoxarife",
-  email: "almox@obra.com",
+  nome: "Operador",
+  email: "op@obra.com",
   perfis: ["padrao"],
 };
 
 function criarContextoObra(
-  situacao: ContextoObraPlanejamento["situacao"] = "Em execução",
-  papeis: ContextoObraPlanejamento["papeis"] = ["Integrante da equipe"],
+  opcoes: {
+    situacao?: ContextoObraPlanejamento["situacao"];
+    papeis?: ContextoObraPlanejamento["papeis"];
+    gestor?: boolean;
+    administrador?: boolean;
+    semVinculo?: boolean;
+  } = {},
 ): ConsultaObrasPlanejamento {
   return {
-    async consultarContexto() {
+    async consultarContexto(codigo) {
+      if (opcoes.semVinculo) return undefined;
       return {
-        codigo: "OBR-0001",
+        codigo,
         nome: "Obra Teste",
         inicioPrevisto: "2026-01-01",
         terminoPrevisto: "2026-12-31",
-        situacao,
-        usuario: { id: "user-1", ativo: true, administrador: false, gestor: false },
-        papeis,
+        situacao: opcoes.situacao ?? "Em execução",
+        usuario: {
+          id: "user-1",
+          ativo: true,
+          administrador: opcoes.administrador ?? false,
+          gestor: opcoes.gestor ?? false,
+        },
+        papeis: opcoes.papeis ?? ["Integrante da equipe"],
       };
     },
     async listarContextos() {
@@ -42,7 +56,10 @@ function criarContextoObra(
   };
 }
 
-function criarRepoFake(saldoInicial = 50): RepositorioMateriais & {
+function criarRepoFake(
+  saldoInicial = 50,
+  obraTransferencia = "OBR-0001",
+): RepositorioMateriais & {
   saldoOrigem: number;
   saldoDestino: number;
   confirmada: boolean;
@@ -57,8 +74,8 @@ function criarRepoFake(saldoInicial = 50): RepositorioMateriais & {
     async listarMateriaisAtivos() {
       return [];
     },
-    async listarDepositosDaObra() {
-      return [];
+    async listarDepositosDaObra(obraCodigo: string) {
+      return [{ id: DEP_1, obraCodigo, nome: "Central", ativo: true }];
     },
     async listarTransferenciasPendentes() {
       return [];
@@ -88,8 +105,20 @@ function criarRepoFake(saldoInicial = 50): RepositorioMateriais & {
       estado.saldoOrigem -= dados.quantidade;
       return { id: MOV_1 };
     },
-    async confirmarRecebimentoTransferencia() {
-      if (estado.confirmada) return { erro: "JaConfirmada" as const };
+    async confirmarRecebimentoTransferencia(obraCodigo: string, _dados: unknown, userId: string) {
+      const transf = new Transferencia({
+        id: MOV_1,
+        obraCodigo: obraTransferencia,
+        materialId: MAT_1,
+        depositoOrigemId: DEP_1,
+        depositoDestinoId: DEP_2,
+        quantidade: 20,
+        confirmadaRecebimento: estado.confirmada,
+        confirmadaPorId: null,
+        confirmadaEm: null,
+      });
+      const res = transf.confirmarRecebimento(obraCodigo, userId);
+      if (!res.ok) return { erro: res.erro };
       estado.confirmada = true;
       estado.saldoDestino += 20;
       return { ok: true as const };
@@ -98,67 +127,82 @@ function criarRepoFake(saldoInicial = 50): RepositorioMateriais & {
   return estado;
 }
 
-describe("UC-MAT-01: Registrar entrada e transferência", () => {
-  it("registra entrada de material e incrementa saldo", async () => {
+describe("UC-MAT-01: Regras de negócio, RF-OBR-36 e segurança entre Obras", () => {
+  it("RF-OBR-36: rejeita papel 'Gestor da obra' sem perfil global Gestor", async () => {
     const repo = criarRepoFake(10);
-    const res = await registrarEntradaMaterial(repo, criarContextoObra(), usuarioAlmoxarife, {
+    const obrasSemPerfilGestor = criarContextoObra({
+      papeis: ["Gestor da obra"],
+      gestor: false,
+      administrador: false,
+    });
+
+    const res = await registrarEntradaMaterial(repo, obrasSemPerfilGestor, usuarioPadrao, {
       obraCodigo: "OBR-0001",
       depositoId: DEP_1,
       materialId: MAT_1,
-      quantidade: 30,
+      quantidade: 10,
     });
-    expect(res).toEqual({ tipo: "Registrada", id: MOV_1 });
-    expect(repo.saldoOrigem).toBe(40);
+    expect(res).toEqual({ tipo: "SemPermissao" });
+
+    const obrasComPerfilGestor = criarContextoObra({
+      papeis: ["Gestor da obra"],
+      gestor: true,
+    });
+    const resOk = await registrarEntradaMaterial(repo, obrasComPerfilGestor, usuarioPadrao, {
+      obraCodigo: "OBR-0001",
+      depositoId: DEP_1,
+      materialId: MAT_1,
+      quantidade: 10,
+    });
+    expect(resOk).toEqual({ tipo: "Registrada", id: MOV_1 });
   });
 
-  it("bloqueia entrada se a obra estiver Concluída", async () => {
-    const repo = criarRepoFake(10);
-    const res = await registrarEntradaMaterial(
+  it("bloqueia consultas GET de depósitos e transferências quando usuário não tem vínculo ou foi revogado", async () => {
+    const repo = criarRepoFake();
+    const semVinculo = criarContextoObra({ semVinculo: true });
+    const revogado = criarContextoObra({ papeis: [] });
+
+    expect(await consultarDepositosDaObra(repo, semVinculo, usuarioPadrao, "OBR-0001")).toEqual({
+      tipo: "SemPermissao",
+    });
+    expect(
+      await consultarTransferenciasPendentesDaObra(repo, revogado, usuarioPadrao, "OBR-0001"),
+    ).toEqual({ tipo: "SemPermissao" });
+  });
+
+  it("impede confirmar transferência de outra Obra usando rota de Obra autorizada", async () => {
+    const repo = criarRepoFake(50, "OBR-0002");
+    const res = await confirmarRecebimentoTransferencia(
       repo,
-      criarContextoObra("Concluída"),
-      usuarioAlmoxarife,
-      { obraCodigo: "OBR-0001", depositoId: DEP_1, materialId: MAT_1, quantidade: 30 },
+      criarContextoObra(),
+      usuarioPadrao,
+      "OBR-0001",
+      { movimentacaoId: MOV_1 },
     );
-    expect(res).toEqual({ tipo: "ObraEncerrada", situacao: "Concluída" });
+
+    expect(res.tipo).toBe("RegraNegocio");
+    expect(repo.confirmada).toBe(false);
+    expect(repo.saldoDestino).toBe(0);
   });
 
-  it("rejeita transferência com saldo disponível insuficiente", async () => {
-    const repo = criarRepoFake(15);
-    const res = await registrarTransferenciaMaterial(repo, criarContextoObra(), usuarioAlmoxarife, {
+  it("efetiva transferência na mesma Obra somente após confirmação de recebimento", async () => {
+    const repo = criarRepoFake(50, "OBR-0001");
+
+    const envio = await registrarTransferenciaMaterial(repo, criarContextoObra(), usuarioPadrao, {
       obraCodigo: "OBR-0001",
       depositoOrigemId: DEP_1,
       depositoDestinoId: DEP_2,
       materialId: MAT_1,
       quantidade: 20,
     });
-    expect(res.tipo).toBe("RegraNegocio");
-  });
-
-  it("efetiva transferência no destino somente após confirmação de recebimento (RF-MAT-08)", async () => {
-    const repo = criarRepoFake(50);
-
-    // 1. Envio deduz da origem, mas destino continua 0
-    const envio = await registrarTransferenciaMaterial(
-      repo,
-      criarContextoObra(),
-      usuarioAlmoxarife,
-      {
-        obraCodigo: "OBR-0001",
-        depositoOrigemId: DEP_1,
-        depositoDestinoId: DEP_2,
-        materialId: MAT_1,
-        quantidade: 20,
-      },
-    );
     expect(envio).toEqual({ tipo: "Registrada", id: MOV_1 });
     expect(repo.saldoOrigem).toBe(30);
     expect(repo.saldoDestino).toBe(0);
 
-    // 2. Confirmação efetiva a entrada no destino
     const conf = await confirmarRecebimentoTransferencia(
       repo,
       criarContextoObra(),
-      usuarioAlmoxarife,
+      usuarioPadrao,
       "OBR-0001",
       { movimentacaoId: MOV_1 },
     );

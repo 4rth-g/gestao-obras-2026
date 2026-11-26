@@ -37,8 +37,8 @@ model Deposito {
 model DepositoMaterial {
   depositoId    String   @map("deposito_id") @db.Uuid
   materialId    String   @map("material_id") @db.Uuid
-  saldoFisico   Decimal  @default(0) @map("saldo_fisico") @db.Decimal(14, 3)
-  estoqueMinimo Decimal  @default(0) @map("estoque_minimo") @db.Decimal(14, 3)
+  saldoFisico   Decimal  @default(0) @map("saldo_fisico") @db.Decimal(18, 4)
+  estoqueMinimo Decimal  @default(0) @map("estoque_minimo") @db.Decimal(18, 4)
   atualizadoEm  DateTime @updatedAt @map("atualizado_em") @db.Timestamptz
   deposito      Deposito @relation(fields: [depositoId], references: [id], onDelete: Restrict)
   material      Material @relation(fields: [materialId], references: [id], onDelete: Restrict)
@@ -54,7 +54,8 @@ model Movimentacao {
   materialId            String    @map("material_id") @db.Uuid
   depositoOrigemId      String    @map("deposito_origem_id") @db.Uuid
   depositoDestinoId     String?   @map("deposito_destino_id") @db.Uuid
-  quantidade            Decimal   @db.Decimal(14, 3)
+  quantidade            Decimal   @db.Decimal(18, 4)
+  saldoResultante       Decimal?  @map("saldo_resultante") @db.Decimal(18, 4)
   atividadeId           String?   @map("atividade_id") @db.Uuid
   reservaId             String?   @map("reserva_id") @db.Uuid
   responsavelId         String    @map("responsavel_id") @db.Uuid
@@ -80,8 +81,8 @@ model Reserva {
   depositoId          String   @map("deposito_id") @db.Uuid
   materialId          String   @map("material_id") @db.Uuid
   atividadeId         String   @map("atividade_id") @db.Uuid
-  quantidadeReservada Decimal  @map("quantidade_reservada") @db.Decimal(14, 3)
-  quantidadeAtendida  Decimal  @default(0) @map("quantidade_atendida") @db.Decimal(14, 3)
+  quantidadeReservada Decimal  @map("quantidade_reservada") @db.Decimal(18, 4)
+  quantidadeAtendida  Decimal  @default(0) @map("quantidade_atendida") @db.Decimal(18, 4)
   validade            DateTime @db.Date
   situacao            String   @default("Ativa") @db.VarChar(30)
   responsavelId       String   @map("responsavel_id") @db.Uuid

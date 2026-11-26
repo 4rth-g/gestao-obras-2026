@@ -48,9 +48,10 @@ export interface RepositorioMateriais {
     responsavelId: string,
   ): Promise<{ id: string }>;
   confirmarRecebimentoTransferencia(
+    obraCodigo: string,
     dados: DadosConfirmarTransferencia,
     confirmadaPorId: string,
-  ): Promise<{ ok: true } | { erro: "NaoEncontrada" | "JaConfirmada" }>;
+  ): Promise<{ ok: true } | { erro: "NaoEncontrada" | "OutraObra" | "JaConfirmada" }>;
 }
 
 export const REPOSITORIO_MATERIAIS = Symbol("RepositorioMateriais");

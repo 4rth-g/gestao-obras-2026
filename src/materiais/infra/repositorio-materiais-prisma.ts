@@ -8,10 +8,12 @@ import type {
 } from "../control/repositorio-materiais.ts";
 import {
   calcularSaldoDisponivel,
+  normalizarQuantidade,
   type DadosConfirmarTransferencia,
   type DadosEntradaMaterial,
   type DadosTransferenciaMaterial,
 } from "../entity/esquema-movimentacao.ts";
+import { Transferencia } from "../entity/transferencia.ts";
 
 @Injectable()
 export class RepositorioMateriaisPrisma implements RepositorioMateriais {
@@ -126,8 +128,9 @@ export class RepositorioMateriaisPrisma implements RepositorioMateriais {
 
   async gravarEntrada(dados: DadosEntradaMaterial, responsavelId: string): Promise<{ id: string }> {
     const db = this.prisma.executor;
+    const qtd = normalizarQuantidade(dados.quantidade);
 
-    await db.depositoMaterial.upsert({
+    const estoqueAtualizado = await db.depositoMaterial.upsert({
       where: {
         depositoId_materialId: {
           depositoId: dados.depositoId,
@@ -137,28 +140,28 @@ export class RepositorioMateriaisPrisma implements RepositorioMateriais {
       create: {
         depositoId: dados.depositoId,
         materialId: dados.materialId,
-        saldoFisico: dados.quantidade,
+        saldoFisico: qtd,
       },
       update: {
-        saldoFisico: { increment: dados.quantidade },
+        saldoFisico: { increment: qtd },
       },
+      select: { saldoFisico: true },
     });
 
-    const mov = await db.movimentacao.create({
+    return db.movimentacao.create({
       data: {
         obraCodigo: dados.obraCodigo,
         tipo: "Entrada",
         materialId: dados.materialId,
         depositoOrigemId: dados.depositoId,
-        quantidade: dados.quantidade,
+        quantidade: qtd,
+        saldoResultante: estoqueAtualizado.saldoFisico,
         responsavelId,
         confirmadaRecebimento: true,
         observacao: dados.observacao ?? null,
       },
       select: { id: true },
     });
-
-    return mov;
   }
 
   async gravarTransferenciaEnvio(
@@ -166,6 +169,7 @@ export class RepositorioMateriaisPrisma implements RepositorioMateriais {
     responsavelId: string,
   ): Promise<{ id: string }> {
     const db = this.prisma.executor;
+    const qtd = normalizarQuantidade(dados.quantidade);
 
     await db.depositoMaterial.update({
       where: {
@@ -175,32 +179,31 @@ export class RepositorioMateriaisPrisma implements RepositorioMateriais {
         },
       },
       data: {
-        saldoFisico: { decrement: dados.quantidade },
+        saldoFisico: { decrement: qtd },
       },
     });
 
-    const mov = await db.movimentacao.create({
+    return db.movimentacao.create({
       data: {
         obraCodigo: dados.obraCodigo,
         tipo: "Transferencia",
         materialId: dados.materialId,
         depositoOrigemId: dados.depositoOrigemId,
         depositoDestinoId: dados.depositoDestinoId,
-        quantidade: dados.quantidade,
+        quantidade: qtd,
         responsavelId,
         confirmadaRecebimento: false,
         observacao: dados.observacao ?? null,
       },
       select: { id: true },
     });
-
-    return mov;
   }
 
   async confirmarRecebimentoTransferencia(
+    obraCodigo: string,
     dados: DadosConfirmarTransferencia,
     confirmadaPorId: string,
-  ): Promise<{ ok: true } | { erro: "NaoEncontrada" | "JaConfirmada" }> {
+  ): Promise<{ ok: true } | { erro: "NaoEncontrada" | "OutraObra" | "JaConfirmada" }> {
     const db = this.prisma.executor;
     const mov = await db.movimentacao.findUnique({
       where: { id: dados.movimentacaoId },
@@ -209,7 +212,39 @@ export class RepositorioMateriaisPrisma implements RepositorioMateriais {
     if (!mov || mov.tipo !== "Transferencia" || !mov.depositoDestinoId) {
       return { erro: "NaoEncontrada" };
     }
-    if (mov.confirmadaRecebimento) {
+
+    const transferencia = new Transferencia({
+      id: mov.id,
+      obraCodigo: mov.obraCodigo,
+      materialId: mov.materialId,
+      depositoOrigemId: mov.depositoOrigemId,
+      depositoDestinoId: mov.depositoDestinoId,
+      quantidade: Number(mov.quantidade),
+      confirmadaRecebimento: mov.confirmadaRecebimento,
+      confirmadaPorId: mov.confirmadaPorId,
+      confirmadaEm: mov.confirmadaEm,
+    });
+
+    const validacaoDominio = transferencia.confirmarRecebimento(obraCodigo, confirmadaPorId);
+    if (!validacaoDominio.ok) {
+      return { erro: validacaoDominio.erro };
+    }
+
+    // Atualização atômica condicionada à Obra autorizada e ao estado não confirmado
+    const atualizadas = await db.movimentacao.updateMany({
+      where: {
+        id: mov.id,
+        obraCodigo,
+        confirmadaRecebimento: false,
+      },
+      data: {
+        confirmadaRecebimento: true,
+        confirmadaPorId,
+        confirmadaEm: validacaoDominio.estado.confirmadaEm,
+      },
+    });
+
+    if (atualizadas.count === 0) {
       return { erro: "JaConfirmada" };
     }
 
@@ -227,15 +262,6 @@ export class RepositorioMateriaisPrisma implements RepositorioMateriais {
       },
       update: {
         saldoFisico: { increment: mov.quantidade },
-      },
-    });
-
-    await db.movimentacao.update({
-      where: { id: mov.id },
-      data: {
-        confirmadaRecebimento: true,
-        confirmadaPorId,
-        confirmadaEm: new Date(),
       },
     });
 
