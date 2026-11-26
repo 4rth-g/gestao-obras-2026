@@ -11,6 +11,8 @@ import {
 } from "../../entity/esquema-orcamento.ts";
 import { totalizarPrevisoes } from "../../entity/totalizar-orcamento.ts";
 import {
+  buscarAtividadesParaOrcamento,
+  buscarEtapasParaOrcamento,
   buscarObrasParaOrcamento,
   consultarOrcamento,
   enviarCadastroOrcamento,
@@ -44,7 +46,7 @@ function formatarDataHora(iso: string): string {
   return new Date(iso).toLocaleString("pt-BR");
 }
 
-/** Telas T1 (Lista e Histórico de Versões) e T2 (Formulário de Orçamento e Revisão). */
+/** Telas T1 (Consulta/Histórico) e T2 (Formulário de Orçamento e Revisão). */
 export function PaginaOrcamento() {
   const clienteQuery = useQueryClient();
   const [obraSelecionada, setObraSelecionada] = useState("");
@@ -68,6 +70,26 @@ export function PaginaOrcamento() {
     queryFn: () => consultarOrcamento(obraCodigo),
     enabled: obraCodigo.length > 0,
   });
+
+  const dadosConsulta = consultaOrcamento.data;
+  const acessoDetalhado = dadosConsulta?.tipo === "Consultado";
+
+  const consultaEtapas = useQuery({
+    queryKey: ["orcamento", "etapas", obraCodigo],
+    queryFn: () => buscarEtapasParaOrcamento(obraCodigo),
+    enabled: obraCodigo.length > 0 && acessoDetalhado,
+  });
+
+  const consultaAtividades = useQuery({
+    queryKey: ["orcamento", "atividades", obraCodigo],
+    queryFn: () => buscarAtividadesParaOrcamento(obraCodigo),
+    enabled: obraCodigo.length > 0 && acessoDetalhado,
+  });
+
+  const etapas = consultaEtapas.data ?? [];
+  const atividades = consultaAtividades.data ?? [];
+  const etapasPorId = new Map(etapas.map((etapa) => [etapa.id, etapa]));
+  const atividadesPorId = new Map(atividades.map((atividade) => [atividade.id, atividade]));
 
   const mutacaoCriar = useMutation({ mutationFn: enviarCadastroOrcamento });
   const mutacaoRevisar = useMutation({
@@ -144,19 +166,42 @@ export function PaginaOrcamento() {
     setLinhas((atuais) => atuais.filter((l) => l.idLocal !== idLocal));
   }
 
-  function atualizarLinha(idLocal: number, campo: "categoria" | "valorReais", valor: string) {
+  function atualizarCategoria(idLocal: number, categoria: CategoriaCusto) {
+    setLinhas((atuais) => atuais.map((l) => (l.idLocal === idLocal ? { ...l, categoria } : l)));
+  }
+
+  function atualizarEtapa(idLocal: number, valorEtapa: string) {
+    const novaEtapaId = valorEtapa.length > 0 ? valorEtapa : null;
     setLinhas((atuais) =>
       atuais.map((l) =>
-        l.idLocal === idLocal
-          ? {
-              ...l,
-              ...(campo === "categoria"
-                ? { categoria: valor as CategoriaCusto }
-                : { valorReais: valor }),
-            }
-          : l,
+        l.idLocal === idLocal ? { ...l, etapaId: novaEtapaId, atividadeId: null } : l,
       ),
     );
+  }
+
+  function atualizarAtividade(idLocal: number, valorAtividade: string) {
+    const novaAtividadeId = valorAtividade.length > 0 ? valorAtividade : null;
+    setLinhas((atuais) =>
+      atuais.map((l) => (l.idLocal === idLocal ? { ...l, atividadeId: novaAtividadeId } : l)),
+    );
+  }
+
+  function atualizarValorReais(idLocal: number, valorReais: string) {
+    setLinhas((atuais) => atuais.map((l) => (l.idLocal === idLocal ? { ...l, valorReais } : l)));
+  }
+
+  function descreverNivelEap(etapaId: string | null, atividadeId: string | null): string {
+    if (atividadeId) {
+      const atividade = atividadesPorId.get(atividadeId);
+      const etapa = etapaId ? etapasPorId.get(etapaId) : undefined;
+      const rotuloAtividade = atividade ? `${atividade.codigo} — ${atividade.nome}` : atividadeId;
+      return etapa ? `${etapa.codigo} › ${rotuloAtividade}` : rotuloAtividade;
+    }
+    if (etapaId) {
+      const etapa = etapasPorId.get(etapaId);
+      return etapa ? `${etapa.codigo} — ${etapa.nome}` : `Etapa (${etapaId})`;
+    }
+    return "Direto na Obra";
   }
 
   const previaFormulario = totalizarPrevisoes(
@@ -271,11 +316,14 @@ export function PaginaOrcamento() {
   }
 
   const enviando = mutacaoCriar.isPending || mutacaoRevisar.isPending;
-  const dadosConsulta = consultaOrcamento.data;
   const orcamento = dadosConsulta?.tipo === "Consultado" ? dadosConsulta.orcamento : null;
   const versaoVigente = orcamento?.versoes.find((v) => v.vigente) ?? null;
   const versaoDetalhe =
     orcamento?.versoes.find((v) => v.numero === versaoInspecionada) ?? versaoVigente;
+  const entradasEtapas =
+    dadosConsulta?.tipo === "Consultado" && dadosConsulta.totaisVigente
+      ? Object.entries(dadosConsulta.totaisVigente.porEtapa)
+      : [];
 
   return (
     <section>
@@ -314,6 +362,44 @@ export function PaginaOrcamento() {
         <p role="alert">Você não tem permissão para consultar o orçamento desta obra.</p>
       )}
       {dadosConsulta?.tipo === "ObraNaoEncontrada" && <p role="alert">Obra não encontrada.</p>}
+
+      {dadosConsulta?.tipo === "ConsultadoResumoCliente" && (
+        <>
+          {dadosConsulta.obraEncerrada && (
+            <p role="status">Obra encerrada: o orçamento está disponível apenas para leitura.</p>
+          )}
+
+          {!dadosConsulta.resumo && <p>Nenhum orçamento cadastrado para esta obra.</p>}
+
+          {dadosConsulta.resumo && (
+            <>
+              <h2>Panorama financeiro ({dadosConsulta.resumo.codigoVersao})</h2>
+              <p>
+                <strong>Total previsto:</strong> {formatarReais(dadosConsulta.resumo.totalObra)} ·{" "}
+                <strong>Situação:</strong> {dadosConsulta.resumo.situacao}
+              </p>
+
+              <h3>Consolidação por categoria</h3>
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Categoria</th>
+                    <th scope="col">Valor previsto</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {CATEGORIAS_CUSTO.map((cat) => (
+                    <tr key={cat}>
+                      <td>{cat}</td>
+                      <td>{formatarReais(dadosConsulta.resumo!.porCategoria[cat])}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
+          )}
+        </>
+      )}
 
       {dadosConsulta?.tipo === "Consultado" && (
         <>
@@ -365,6 +451,31 @@ export function PaginaOrcamento() {
                 </tbody>
               </table>
 
+              {entradasEtapas.length > 0 && (
+                <>
+                  <h3>Consolidação por etapa da EAP</h3>
+                  <table>
+                    <thead>
+                      <tr>
+                        <th scope="col">Etapa</th>
+                        <th scope="col">Total previsto</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {entradasEtapas.map(([etapaId, totalEtapa]) => {
+                        const etapa = etapasPorId.get(etapaId);
+                        return (
+                          <tr key={etapaId}>
+                            <td>{etapa ? `${etapa.codigo} — ${etapa.nome}` : etapaId}</td>
+                            <td>{formatarReais(totalEtapa)}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </>
+              )}
+
               <h2>Histórico de versões ({orcamento.codigoBase})</h2>
               <table>
                 <thead>
@@ -380,10 +491,7 @@ export function PaginaOrcamento() {
                 <tbody>
                   {[...orcamento.versoes].reverse().map((v) => (
                     <tr key={v.id}>
-                      <td>
-                        {v.codigoVersao}
-                        {v.vigente ? " (Vigente)" : ""}
-                      </td>
+                      <td>{v.codigoVersao}</td>
                       <td>{v.situacao}</td>
                       <td>{formatarReais(v.totalCentavos)}</td>
                       <td>{v.justificativa ?? "—"}</td>
@@ -413,13 +521,7 @@ export function PaginaOrcamento() {
                       {versaoDetalhe.previsoes.map((p) => (
                         <tr key={p.id}>
                           <td>{p.categoria}</td>
-                          <td>
-                            {p.atividadeId
-                              ? `Atividade (${p.atividadeId})`
-                              : p.etapaId
-                                ? `Etapa (${p.etapaId})`
-                                : "Direto na Obra"}
-                          </td>
+                          <td>{descreverNivelEap(p.etapaId, p.atividadeId)}</td>
                           <td>{formatarReais(p.valorCentavos)}</td>
                         </tr>
                       ))}
@@ -456,54 +558,99 @@ export function PaginaOrcamento() {
               </label>
               {erros["justificativa"] && <p role="alert">{erros["justificativa"]}</p>}
 
-              <h3>Previsões por categoria</h3>
+              <h3>Previsões por categoria e EAP</h3>
               {erros["previsoes"] && <p role="alert">{erros["previsoes"]}</p>}
 
-              {linhas.map((linha, indice) => (
-                <div key={linha.idLocal}>
-                  <label>
-                    Categoria{" "}
-                    <select
-                      value={linha.categoria}
-                      onChange={(e) => atualizarLinha(linha.idLocal, "categoria", e.target.value)}
-                    >
-                      {CATEGORIAS_CUSTO.map((cat) => (
-                        <option key={cat} value={cat}>
-                          {cat}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+              {linhas.map((linha, indice) => {
+                const atividadesDaEtapa = linha.etapaId
+                  ? atividades.filter((a) => a.etapaId === linha.etapaId && !a.cancelada)
+                  : [];
 
-                  <label>
-                    Valor previsto (R$){" "}
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      placeholder="0,00"
-                      value={linha.valorReais}
-                      onChange={(e) => atualizarLinha(linha.idLocal, "valorReais", e.target.value)}
-                    />
-                  </label>
+                return (
+                  <div key={linha.idLocal}>
+                    <label>
+                      Categoria{" "}
+                      <select
+                        value={linha.categoria}
+                        onChange={(e) =>
+                          atualizarCategoria(linha.idLocal, e.target.value as CategoriaCusto)
+                        }
+                      >
+                        {CATEGORIAS_CUSTO.map((cat) => (
+                          <option key={cat} value={cat}>
+                            {cat}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
 
-                  {linhas.length > 1 && (
-                    <button type="button" onClick={() => removerLinha(linha.idLocal)}>
-                      Remover
-                    </button>
-                  )}
+                    <label>
+                      Etapa (opcional){" "}
+                      <select
+                        value={linha.etapaId ?? ""}
+                        onChange={(e) => atualizarEtapa(linha.idLocal, e.target.value)}
+                      >
+                        <option value="">Direto na Obra (sem etapa)</option>
+                        {etapas.map((etapa) => (
+                          <option key={etapa.id} value={etapa.id}>
+                            {etapa.codigo} — {etapa.nome}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
 
-                  {erros[`previsoes.${indice}`] && (
-                    <p role="alert">{erros[`previsoes.${indice}`]}</p>
-                  )}
-                  {erros[`previsoes.${indice}.valorCentavos`] && (
-                    <p role="alert">{erros[`previsoes.${indice}.valorCentavos`]}</p>
-                  )}
-                </div>
-              ))}
+                    <label>
+                      Atividade (opcional){" "}
+                      <select
+                        value={linha.atividadeId ?? ""}
+                        disabled={linha.etapaId === null}
+                        onChange={(e) => atualizarAtividade(linha.idLocal, e.target.value)}
+                      >
+                        <option value="">Nenhuma (nível da etapa/obra)</option>
+                        {atividadesDaEtapa.map((atividade) => (
+                          <option key={atividade.id} value={atividade.id}>
+                            {atividade.codigo} — {atividade.nome}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <label>
+                      Valor previsto (R$){" "}
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        placeholder="0,00"
+                        value={linha.valorReais}
+                        onChange={(e) => atualizarValorReais(linha.idLocal, e.target.value)}
+                      />
+                    </label>
+
+                    {linhas.length > 1 && (
+                      <button type="button" onClick={() => removerLinha(linha.idLocal)}>
+                        Remover
+                      </button>
+                    )}
+
+                    {erros[`previsoes.${indice}`] && (
+                      <p role="alert">{erros[`previsoes.${indice}`]}</p>
+                    )}
+                    {erros[`previsoes.${indice}.etapaId`] && (
+                      <p role="alert">{erros[`previsoes.${indice}.etapaId`]}</p>
+                    )}
+                    {erros[`previsoes.${indice}.atividadeId`] && (
+                      <p role="alert">{erros[`previsoes.${indice}.atividadeId`]}</p>
+                    )}
+                    {erros[`previsoes.${indice}.valorCentavos`] && (
+                      <p role="alert">{erros[`previsoes.${indice}.valorCentavos`]}</p>
+                    )}
+                  </div>
+                );
+              })}
 
               <p>
                 <button type="button" onClick={adicionarLinha}>
-                  Adicionar categoria
+                  Adicionar previsão
                 </button>
               </p>
 

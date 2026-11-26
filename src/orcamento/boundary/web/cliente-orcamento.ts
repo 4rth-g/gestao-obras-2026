@@ -13,10 +13,49 @@ export type ObraResumoWeb = Readonly<{
   uf: string;
 }>;
 
+export type EtapaPlanejamentoWeb = Readonly<{
+  id: string;
+  codigo: string;
+  nome: string;
+  ordem: number;
+}>;
+
+export type AtividadePlanejamentoWeb = Readonly<{
+  id: string;
+  codigo: string;
+  etapaId: string;
+  nome: string;
+  cancelada: boolean;
+}>;
+
 export async function buscarObrasParaOrcamento(): Promise<ObraResumoWeb[]> {
   const resposta = await requisitar("/api/obras");
   if (!resposta.ok) throw new Error(`Falha ao listar obras (${resposta.status})`);
   return (await resposta.json()) as ObraResumoWeb[];
+}
+
+export async function buscarEtapasParaOrcamento(
+  obraCodigo: string,
+): Promise<EtapaPlanejamentoWeb[]> {
+  const resposta = await requisitar(
+    `/api/planejamento/obras/${encodeURIComponent(obraCodigo)}/etapas`,
+  );
+  if (!resposta.ok) return [];
+  const corpo = (await resposta.json()) as
+    { etapas?: EtapaPlanejamentoWeb[] } | EtapaPlanejamentoWeb[];
+  return Array.isArray(corpo) ? corpo : (corpo.etapas ?? []);
+}
+
+export async function buscarAtividadesParaOrcamento(
+  obraCodigo: string,
+): Promise<AtividadePlanejamentoWeb[]> {
+  const resposta = await requisitar(
+    `/api/planejamento/obras/${encodeURIComponent(obraCodigo)}/atividades`,
+  );
+  if (!resposta.ok) return [];
+  const corpo = (await resposta.json()) as
+    { atividades?: AtividadePlanejamentoWeb[] } | AtividadePlanejamentoWeb[];
+  return Array.isArray(corpo) ? corpo : (corpo.atividades ?? []);
 }
 
 export async function consultarOrcamento(obraCodigo: string): Promise<ResultadoConsultaOrcamento> {
