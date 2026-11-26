@@ -2,6 +2,9 @@ import { lazy } from "react";
 export const PaginaObras = lazy(async () => ({
   default: (await import("../obras/boundary/web/PaginaObras.tsx")).PaginaObras,
 }));
+export const PaginaObra = lazy(async () => ({
+  default: (await import("../obras/boundary/web/PaginaObra.tsx")).PaginaObra,
+}));
 export const PaginaPlanejamento = lazy(async () => ({
   default: (await import("../planejamento/boundary/web/PaginaPlanejamento.tsx")).PaginaPlanejamento,
 }));

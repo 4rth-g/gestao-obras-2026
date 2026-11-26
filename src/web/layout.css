@@ -1,0 +1,62 @@
+/* Barra do topo, comum a todos os módulos. Cores de planejamento.css e obras.css. */
+body {
+  margin: 0;
+}
+.topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.5rem;
+  padding: 0.5rem 1rem;
+  background: #172b3a;
+  color: #fff;
+  font-family: system-ui, sans-serif;
+}
+.topo a {
+  color: #fff;
+  text-decoration: none;
+  padding: 0.4rem 0.6rem;
+  border-radius: 0.25rem;
+}
+.topo a:hover {
+  background: #2b4457;
+}
+.topo a:focus-visible {
+  outline: 3px solid #8cc4f5;
+  outline-offset: 2px;
+}
+.topo nav a.active {
+  background: #125fa4; /* tela atual (NavLink marca a classe active) */
+}
+.topo-sistema {
+  font-weight: 700;
+}
+.topo nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+.topo-usuario {
+  margin: 0 0 0 auto;
+}
+.topo-usuario button {
+  margin-left: 0.5rem;
+  padding: 0.4rem 0.8rem;
+  font: inherit;
+  cursor: pointer;
+}
+
+/* Tela inicial e de login: mesmo recuo e fonte das telas dos módulos. */
+.inicio {
+  max-width: 64rem;
+  margin: 1.5rem auto;
+  padding: 0 1rem;
+  font-family: system-ui, sans-serif;
+  color: #172b3a;
+}
+.inicio button {
+  padding: 0.65rem 1rem;
+  min-height: 44px;
+  font: inherit;
+  cursor: pointer;
+}

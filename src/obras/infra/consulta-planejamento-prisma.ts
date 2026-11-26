@@ -1,19 +1,32 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import type { UsuarioAutenticado } from "../../compartilhado/usuario.ts";
 import { PrismaService } from "../../servidor/prisma.service.ts";
 import {
   SITUACOES_OBRA,
-  PAPEIS_OBRA,
   type ConsultaObrasPlanejamento,
   type ContextoObraPlanejamento,
-  type SituacaoObra,
   type PapelObra,
+  type SituacaoObra,
 } from "../control/contexto-planejamento.ts";
+import { papelObraValido } from "../entity/papel-obra.ts";
+import { DIRETORIO_USUARIOS, type DiretorioUsuarios } from "../control/diretorio-usuarios.ts";
 
 /** Fonte oficial de Obras; compartilha a transação aberta pelo cadastro de Etapa. */
 @Injectable()
 export class ConsultaPlanejamentoPrisma implements ConsultaObrasPlanejamento {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Inject(DIRETORIO_USUARIOS) private readonly diretorio: DiretorioUsuarios,
+  ) {}
+
+  /** RF-OBR-35: conta atual no diretório; se ele não responder, a conta é tratada como inativa. */
+  private async contaAtiva(usuario: UsuarioAutenticado): Promise<boolean> {
+    try {
+      return (await this.diretorio.obter(usuario.id))?.ativo ?? false;
+    } catch {
+      return false;
+    }
+  }
 
   async consultarContexto(
     codigo: string,
@@ -31,7 +44,7 @@ export class ConsultaPlanejamentoPrisma implements ConsultaObrasPlanejamento {
       where: { codigo },
       include: { vinculos: { where: { usuarioId: usuario.id, revogadoEm: null } } },
     });
-    return obra ? this.montarContexto(obra, usuario) : undefined;
+    return obra ? this.montarContexto(obra, usuario, await this.contaAtiva(usuario)) : undefined;
   }
 
   private montarContexto(
@@ -44,11 +57,12 @@ export class ConsultaPlanejamentoPrisma implements ConsultaObrasPlanejamento {
       vinculos: readonly { papel: string }[];
     },
     usuario: UsuarioAutenticado,
+    ativo: boolean,
   ): ContextoObraPlanejamento | undefined {
     if (!usuario.id) return undefined;
     if (!(SITUACOES_OBRA as readonly string[]).includes(obra.situacao))
       throw new Error("Situação de Obra desconhecida.");
-    if (obra.vinculos.some((v) => !(PAPEIS_OBRA as readonly string[]).includes(v.papel)))
+    if (obra.vinculos.some((v) => !papelObraValido(v.papel)))
       throw new Error("Papel de Obra desconhecido.");
     const administrador = usuario.perfis.includes("administrador");
     if (!administrador && obra.vinculos.length === 0) return undefined;
@@ -60,7 +74,7 @@ export class ConsultaPlanejamentoPrisma implements ConsultaObrasPlanejamento {
       situacao: obra.situacao as SituacaoObra,
       usuario: {
         id: usuario.id,
-        ativo: true,
+        ativo,
         administrador,
         gestor: usuario.perfis.includes("gestor"),
       },
@@ -78,10 +92,9 @@ export class ConsultaPlanejamentoPrisma implements ConsultaObrasPlanejamento {
     });
     const usuarios = new Map<string, PapelObra[]>();
     for (const vinculo of vinculos) {
-      if (!(PAPEIS_OBRA as readonly string[]).includes(vinculo.papel))
-        throw new Error("Papel de Obra desconhecido.");
+      if (!papelObraValido(vinculo.papel)) throw new Error("Papel de Obra desconhecido.");
       const papeis = usuarios.get(vinculo.usuarioId) ?? [];
-      papeis.push(vinculo.papel as PapelObra);
+      papeis.push(vinculo.papel);
       usuarios.set(vinculo.usuarioId, papeis);
     }
     return [...usuarios].map(([id, papeis]) => ({ id, papeis }));
@@ -97,7 +110,8 @@ export class ConsultaPlanejamentoPrisma implements ConsultaObrasPlanejamento {
       include: { vinculos: { where: { usuarioId: usuario.id, revogadoEm: null } } },
     });
     // Lê Obras e vínculos em lote, sem uma nova consulta por Obra.
-    const contextos = obras.map((obra) => this.montarContexto(obra, usuario));
+    const ativo = await this.contaAtiva(usuario);
+    const contextos = obras.map((obra) => this.montarContexto(obra, usuario, ativo));
     return contextos.filter(
       (contexto): contexto is ContextoObraPlanejamento => contexto !== undefined,
     );
