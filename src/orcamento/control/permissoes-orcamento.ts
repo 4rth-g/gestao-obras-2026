@@ -34,3 +34,13 @@ export function somenteCliente(contexto: ContextoObraPlanejamento): boolean {
 export function obraEncerrada(contexto: ContextoObraPlanejamento): boolean {
   return contexto.situacao === "Concluída" || contexto.situacao === "Cancelada";
 }
+
+export function podeEstornarCusto(contexto: ContextoObraPlanejamento): boolean {
+  if (!contexto.usuario.ativo) return false;
+  return contexto.usuario.administrador || contexto.papeis.includes("Responsável financeiro");
+}
+
+export function podeConsultarLivroRazao(contexto: ContextoObraPlanejamento): boolean {
+  if (!contexto.usuario.ativo) return false;
+  return podeGerenciarOrcamento(contexto) || contexto.papeis.includes("Integrante da equipe");
+}
