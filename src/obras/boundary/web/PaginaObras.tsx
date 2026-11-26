@@ -6,6 +6,7 @@ import { Link } from "react-router";
 import { esquemaObra, TIPOS_OBRA, UFS, type DadosObra } from "../../entity/esquema-obra.ts";
 import { buscarObras, enviarObra } from "./cliente-obras.ts";
 import { useNomeUsuario } from "./nome-usuario.ts";
+import "./obras.css";
 
 /** Tela de exemplo do módulo Obras: lista (TanStack Query) + cadastro (React Hook Form + Zod). */
 export function PaginaObras() {
@@ -52,7 +53,7 @@ export function PaginaObras() {
   }
 
   return (
-    <section>
+    <section className="obr-pagina">
       <h1>Obras</h1>
 
       <form onSubmit={handleSubmit(enviar)} noValidate>

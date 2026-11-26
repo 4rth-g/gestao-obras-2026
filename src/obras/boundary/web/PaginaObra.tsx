@@ -5,6 +5,19 @@ import type { ConsultaPanorama, ResultadoObra } from "../../control/obra-aplicac
 import type { SituacaoObra } from "../../entity/situacao-obra.ts";
 import { buscarHistorico, buscarPanorama, enviarSituacao } from "./cliente-obras.ts";
 import { useNomeUsuario } from "./nome-usuario.ts";
+import "./obras.css";
+
+/** Rótulos dos atributos do histórico, na ordem da tabela de operações da ERS. */
+const ROTULOS_ATRIBUTOS: Record<string, string> = {
+  anterior: "Situação anterior",
+  nova: "Situação nova",
+  justificativa: "Justificativa",
+};
+
+const ordemAtributo = (atributo: string) => {
+  const posicao = Object.keys(ROTULOS_ATRIBUTOS).indexOf(atributo);
+  return posicao === -1 ? Number.MAX_SAFE_INTEGER : posicao;
+};
 
 /** "2026-02-05" → "05/02/2026"; vazio → "—". */
 const formatarData = (iso: string | null) => (iso ? iso.split("-").reverse().join("/") : "—");
@@ -36,17 +49,18 @@ export function PaginaObra() {
   const { codigo = "" } = useParams();
   const nomeUsuario = useNomeUsuario();
   const consulta = useQuery({
-    queryKey: ["obra", codigo],
+    queryKey: [codigo, "panorama"],
     queryFn: () => buscarPanorama(codigo),
   });
   const [telaAberta, setTelaAberta] = useState<"situacao" | "historico" | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
 
   if (consulta.isPending) return <p>Carregando…</p>;
   if (consulta.isError) return <p role="alert">Obra não encontrada ou sem acesso.</p>;
   const obra = consulta.data;
 
   return (
-    <section>
+    <section className="obr-pagina">
       <h1>
         {obra.codigo} · {obra.nome}
       </h1>
@@ -54,49 +68,70 @@ export function PaginaObra() {
         {obra.tipo} · {obra.cidade}/{obra.uf} · Gestor responsável: {nomeUsuario(obra.gestorId)} ·
         Situação: <strong>{obra.situacao}</strong>
       </p>
-      <p>
+      <div className="obr-acoes">
         {obra.transicoes.length > 0 && (
           <button type="button" onClick={() => setTelaAberta("situacao")}>
             Alterar situação
           </button>
-        )}{" "}
+        )}
         {obra.podeConsultarHistorico && (
           <button type="button" onClick={() => setTelaAberta("historico")}>
             Histórico
           </button>
         )}
-      </p>
+      </div>
+      {aviso && <p role="status">{aviso}</p>}
 
-      <dl>
-        <dt>Início previsto · real</dt>
-        <dd>
-          {formatarData(obra.inicioPrevisto)} · {formatarData(obra.inicioReal)}
-        </dd>
-        <dt>Término previsto · real</dt>
-        <dd>
-          {formatarData(obra.terminoPrevisto)} · {formatarData(obra.terminoReal)}
-        </dd>
-        <dt>Responsável técnico</dt>
-        <dd>{obra.tecnicoId ?? "—"}</dd>
+      <dl className="obr-cartoes">
+        <div>
+          <dt>Início previsto · real</dt>
+          <dd>
+            {formatarData(obra.inicioPrevisto)} · {formatarData(obra.inicioReal)}
+          </dd>
+        </div>
+        <div>
+          <dt>Término previsto · real</dt>
+          <dd>
+            {formatarData(obra.terminoPrevisto)} · {formatarData(obra.terminoReal)}
+          </dd>
+        </div>
+        <div>
+          <dt>Responsável técnico</dt>
+          <dd>{obra.tecnicoId ?? "—"}</dd>
+        </div>
       </dl>
 
       <h2>Indicadores</h2>
-      <ul>
+      <ul className="obr-cartoes">
         {obra.indicadores.map((indicador) => (
           <li key={indicador.categoria}>
-            {indicador.categoria}: — <small>Informação indisponível no momento</small>
+            <strong>{indicador.categoria}</strong>—<small>Informação indisponível no momento</small>
           </li>
         ))}
       </ul>
 
-      {telaAberta === "situacao" && <AlteracaoSituacao obra={obra} />}
+      {telaAberta === "situacao" && (
+        <AlteracaoSituacao
+          obra={obra}
+          aoConcluir={(texto) => {
+            setAviso(texto);
+            setTelaAberta(null);
+          }}
+        />
+      )}
       {telaAberta === "historico" && <HistoricoObra codigo={obra.codigo} />}
     </section>
   );
 }
 
 /** T-OBR-4 Alteração de situação (UC-OBR-05): só as transições a partir da situação atual. */
-function AlteracaoSituacao({ obra }: { obra: ConsultaPanorama }) {
+function AlteracaoSituacao({
+  obra,
+  aoConcluir,
+}: {
+  obra: ConsultaPanorama;
+  aoConcluir: (mensagem: string) => void;
+}) {
   const clienteQuery = useQueryClient();
   const [destino, setDestino] = useState<SituacaoObra | "">("");
   const [justificativa, setJustificativa] = useState("");
@@ -107,7 +142,10 @@ function AlteracaoSituacao({ obra }: { obra: ConsultaPanorama }) {
         justificativa,
         versao: obra.versao,
       }),
-    onSettled: () => clienteQuery.invalidateQueries({ queryKey: ["obra", obra.codigo] }),
+    onSuccess: (resultado) => {
+      if (resultado.tipo === "Transicionada") aoConcluir(mensagem(resultado));
+    },
+    onSettled: () => clienteQuery.invalidateQueries({ queryKey: [obra.codigo] }),
   });
 
   return (
@@ -140,7 +178,10 @@ function AlteracaoSituacao({ obra }: { obra: ConsultaPanorama }) {
       <button type="submit" disabled={!destino || alteracao.isPending}>
         Confirmar
       </button>
-      {alteracao.data && <p role="status">{mensagem(alteracao.data)}</p>}
+      {alteracao.data && alteracao.data.tipo !== "Transicionada" && (
+        <p role="alert">{mensagem(alteracao.data)}</p>
+      )}
+      {alteracao.isError && <p role="alert">Não foi possível gravar. Tente novamente.</p>}
     </form>
   );
 }
@@ -149,7 +190,7 @@ function AlteracaoSituacao({ obra }: { obra: ConsultaPanorama }) {
 function HistoricoObra({ codigo }: { codigo: string }) {
   const nomeUsuario = useNomeUsuario();
   const consulta = useQuery({
-    queryKey: ["historico", codigo],
+    queryKey: [codigo, "historico"],
     queryFn: () => buscarHistorico(codigo),
   });
   if (consulta.isPending) return <p>Carregando histórico…</p>;
@@ -174,8 +215,9 @@ function HistoricoObra({ codigo }: { codigo: string }) {
             <td>
               {Object.entries(registro.atributos ?? {})
                 .filter(([, valor]) => valor !== null)
-                .map(([atributo, valor]) => `${atributo}: ${valor}`)
-                .join("; ")}
+                .sort(([a], [b]) => ordemAtributo(a) - ordemAtributo(b))
+                .map(([atributo, valor]) => `${ROTULOS_ATRIBUTOS[atributo] ?? atributo}: ${valor}`)
+                .join(" · ")}
             </td>
           </tr>
         ))}

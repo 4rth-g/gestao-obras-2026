@@ -9,4 +9,5 @@ export default {
     "^.+\\.tsx?$": ["ts-jest", { useESM: true, tsconfig: "tsconfig.jest.json" }],
   },
   setupFilesAfterEnv: ["<rootDir>/src/web/configurarTestes.ts"],
+  moduleNameMapper: { "\\.css$": "<rootDir>/testes/estilo-vazio.ts" },
 };
