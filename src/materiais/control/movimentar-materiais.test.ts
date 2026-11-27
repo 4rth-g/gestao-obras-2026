@@ -79,6 +79,9 @@ function criarPlanejamentoFake(atividadeExiste = true): ConsultaPlanejamento {
     async consultarIndicadores() {
       return { tipo: "IndicadoresDisponibilizados", progressoGeral: 0, atividadesAtrasadas: 0 };
     },
+    async consultarReferenciasEap() {
+      return {} as never;
+    },
   };
 }
 
