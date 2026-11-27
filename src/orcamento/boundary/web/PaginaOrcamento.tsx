@@ -18,6 +18,7 @@ import {
   enviarRevisaoOrcamento,
 } from "./cliente-orcamento.ts";
 import { LivroRazaoCustos } from "./LivroRazaoCustos.tsx";
+import { PanoramaFinanceiro } from "./PanoramaFinanceiro.tsx";
 
 type LinhaFormulario = {
   idLocal: number;
@@ -678,6 +679,10 @@ export function PaginaOrcamento() {
           )}
           <LivroRazaoCustos obraCodigo={obraCodigo} />
         </>
+      )}
+      {(dadosConsulta?.tipo === "Consultado" ||
+        dadosConsulta?.tipo === "ConsultadoResumoCliente") && (
+        <PanoramaFinanceiro obraCodigo={obraCodigo} etapas={etapas} atividades={atividades} />
       )}
     </section>
   );
