@@ -1,6 +1,12 @@
-import type { ProfissionalTecnico, ResumoObra } from "../entity/esquema-obra.ts";
+import type {
+  DadosCadastroObra,
+  ProfissionalTecnico,
+  Proprietario,
+  ResumoObra,
+} from "../entity/esquema-obra.ts";
 import { Obra, type EstadoObra } from "../entity/obra.ts";
 import type { PapelObra } from "../entity/papel-obra.ts";
+import { normalizarNome } from "../../compartilhado/texto.ts";
 import type { DiretorioUsuarios, UsuarioDiretorio } from "./diretorio-usuarios.ts";
 import type { RegistroHistorico, RepositorioObras } from "./repositorio-obras.ts";
 
@@ -13,12 +19,24 @@ export function repositorioObrasEmMemoria() {
     [];
   const historico: (RegistroHistorico & { codigo: string })[] = [];
   const profissionais: ProfissionalTecnico[] = [];
+  const proprietarios: Proprietario[] = [];
+  const cadastros = new Map<string, DadosCadastroObra>();
+
+  const nomeAtivoEmUso = (nome: string, excetoCodigo?: string) =>
+    resumos.some(
+      (obra) =>
+        obra.codigo !== excetoCodigo &&
+        !["Concluída", "Cancelada"].includes(estados.get(obra.codigo)?.situacao ?? "") &&
+        normalizarNome(obra.nome) === normalizarNome(nome),
+    );
 
   const repositorio: RepositorioObras = {
-    existeAtivaComNome: async (nome) => resumos.some((obra) => obra.nome === nome),
+    existeAtivaComNome: async (nome, excetoCodigo) => nomeAtivoEmUso(nome, excetoCodigo),
     cadastrar: async (dados, gestorId) => {
+      if (nomeAtivoEmUso(dados.nome)) return undefined;
       const codigo = `OBR-${resumos.length + 1}`;
       resumos.push({ ...dados, codigo, situacao: "Em planejamento", gestorId });
+      cadastros.set(codigo, dados);
       estados.set(codigo, {
         codigo,
         situacao: "Em planejamento",
@@ -49,6 +67,9 @@ export function repositorioObrasEmMemoria() {
         situacao: estado.situacao,
         tecnicoId,
         tecnicoNome: tecnicoNome ?? null,
+        endereco: cadastros.get(codigo) ?? null,
+        proprietario:
+          proprietarios.find((dono) => dono.id === cadastros.get(codigo)?.proprietarioId) ?? null,
         inicioReal,
         terminoReal,
         versao,
@@ -65,6 +86,19 @@ export function repositorioObrasEmMemoria() {
         .filter((vinculo) => vinculo.codigo === codigo && vinculo.usuarioId === usuarioId)
         .filter((vinculo) => !vinculo.revogado)
         .map((vinculo) => vinculo.papel),
+    salvarDadosGerais: async (codigo, versao, dados, operacoes) => {
+      const estado = estados.get(codigo);
+      if (estado?.versao !== versao) return false;
+      if (nomeAtivoEmUso(dados.nome, codigo)) return "NomeEmUso";
+      estados.set(codigo, { ...estado, versao: versao + 1 });
+      const indice = resumos.findIndex((obra) => obra.codigo === codigo);
+      resumos[indice] = { ...resumos[indice]!, ...dados };
+      cadastros.set(codigo, dados);
+      for (const operacao of operacoes) {
+        historico.push({ id: String(historico.length + 1), codigo, ...operacao, instante: "" });
+      }
+      return true;
+    },
     listarVinculos: async (codigo) =>
       vinculos.flatMap(({ codigo: obraCodigo, usuarioId, papel, revogado }, indice) =>
         obraCodigo === codigo && !revogado ? [{ id: String(indice), usuarioId, papel }] : [],
@@ -115,8 +149,17 @@ export function repositorioObrasEmMemoria() {
       profissionais.push({ ...dados, id });
       return id;
     },
+    buscarProprietario: async (documento) =>
+      proprietarios.find((dono) => dono.documento === documento),
+    obterProprietario: async (id) => proprietarios.find((dono) => dono.id === id),
+    cadastrarProprietario: async (dados) => {
+      if (proprietarios.some((dono) => dono.documento === dados.documento)) return undefined;
+      const id = `00000000-0000-4000-8000-${String(proprietarios.length + 1).padStart(12, "0")}`;
+      proprietarios.push({ ...dados, id });
+      return id;
+    },
   };
-  return Object.assign(repositorio, { estados, vinculos, historico, profissionais });
+  return Object.assign(repositorio, { estados, vinculos, historico, profissionais, proprietarios });
 }
 
 /** Diretório de usuários em memória, só para testes. */

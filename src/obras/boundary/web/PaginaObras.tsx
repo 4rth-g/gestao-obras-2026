@@ -1,12 +1,12 @@
 import { useState } from "react";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
-import { esquemaObra, TIPOS_OBRA, UFS, type DadosObra } from "../../entity/esquema-obra.ts";
+import type { ErrosDeCampo } from "../../../compartilhado/erros-de-campo.ts";
+import type { DadosCadastroObra } from "../../entity/esquema-obra.ts";
 import { buscarObras, enviarObra } from "./cliente-obras.ts";
 import { useNomeUsuario } from "./nome-usuario.ts";
 import { usePerfis } from "./perfis-usuario.ts";
+import { FormularioObra } from "./FormularioObra.tsx";
 import "./obras.css";
 
 /** Tela de exemplo do módulo Obras: lista (TanStack Query) + cadastro (React Hook Form + Zod). */
@@ -18,40 +18,28 @@ export function PaginaObras() {
   const clienteQuery = useQueryClient();
   const [aviso, setAviso] = useState<string | null>(null);
 
-  const {
-    register,
-    handleSubmit,
-    reset,
-    setError,
-    formState: { errors, isSubmitting },
-  } = useForm<DadosObra>({ resolver: zodResolver(esquemaObra) });
-
   const cadastro = useMutation({ mutationFn: enviarObra });
 
-  async function enviar(dados: DadosObra) {
+  /** Devolve os erros por campo para o formulário marcar (A3, A4 do UC-OBR-01). */
+  async function enviar(dados: DadosCadastroObra): Promise<ErrosDeCampo | undefined> {
     const resultado = await cadastro.mutateAsync(dados);
     switch (resultado.tipo) {
       case "Cadastrada":
         setAviso(`Obra ${resultado.codigo} cadastrada.`);
-        reset();
         await clienteQuery.invalidateQueries({ queryKey: ["obras"] });
-        break;
+        return undefined;
       case "CamposInvalidos":
-        for (const [campo, mensagem] of Object.entries(resultado.erros)) {
-          setError(campo as keyof DadosObra, { message: mensagem });
-        }
-        break;
+        return resultado.erros;
       case "NomeEmUso":
-        setError("nome", { message: `Já existe uma obra ativa chamada "${resultado.nome}".` });
-        break;
+        return { nome: `Já existe uma obra ativa chamada "${resultado.nome}".` };
       case "FalhaAoGravar":
         setAviso("Não foi possível gravar. Nada foi salvo; tente de novo.");
-        break;
+        return {}; // falhou: mantém o que foi digitado
       case "SemPermissao":
         setAviso(
           "Seu perfil de acesso não permite cadastrar obras (exige Gestor ou Administrador).",
         );
-        break;
+        return {}; // falhou: mantém o que foi digitado
     }
   }
 
@@ -60,47 +48,7 @@ export function PaginaObras() {
       <h1>Obras</h1>
 
       {podeCadastrar && ( // UC-OBR-01: perfil Gestor ou Administrador
-        <form onSubmit={handleSubmit(enviar)} noValidate>
-          <label>
-            Nome <input {...register("nome")} />
-          </label>
-          {errors.nome && <p role="alert">{errors.nome.message}</p>}
-
-          <label>
-            Tipo{" "}
-            <select {...register("tipo")}>
-              {TIPOS_OBRA.map((tipo) => (
-                <option key={tipo}>{tipo}</option>
-              ))}
-            </select>
-          </label>
-
-          <label>
-            Cidade <input {...register("cidade")} />
-          </label>
-          {errors.cidade && <p role="alert">{errors.cidade.message}</p>}
-
-          <label>
-            UF{" "}
-            <select {...register("uf")}>
-              {UFS.map((uf) => (
-                <option key={uf}>{uf}</option>
-              ))}
-            </select>
-          </label>
-
-          <label>
-            Início previsto <input type="date" {...register("inicioPrevisto")} />
-          </label>
-          <label>
-            Término previsto <input type="date" {...register("terminoPrevisto")} />
-          </label>
-          {errors.terminoPrevisto && <p role="alert">{errors.terminoPrevisto.message}</p>}
-
-          <button type="submit" disabled={isSubmitting}>
-            Cadastrar
-          </button>
-        </form>
+        <FormularioObra rotulo="Cadastrar" limparAoConcluir aoEnviar={enviar} />
       )}
       {aviso && <p>{aviso}</p>}
 

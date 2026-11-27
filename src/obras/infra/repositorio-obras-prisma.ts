@@ -1,3 +1,4 @@
+import type { Prisma } from "../../servidor/prisma/gerado/client.ts";
 import { Injectable } from "@nestjs/common";
 import { PrismaService } from "../../servidor/prisma.service.ts";
 import type {
@@ -10,16 +11,19 @@ import { Obra } from "../entity/obra.ts";
 import { papelObraValido, type PapelObra } from "../entity/papel-obra.ts";
 import type { VinculoObra } from "../entity/vinculo-obra.ts";
 import type {
-  DadosObra,
+  DadosCadastroObra,
   DadosProfissionalTecnico,
+  DadosProprietario,
   PanoramaObra,
   ProfissionalTecnico,
+  Proprietario,
   ResumoObra,
   TipoObra,
 } from "../entity/esquema-obra.ts";
 import type { UsuarioAutenticado } from "../../compartilhado/usuario.ts";
 import type { SituacaoObra } from "../entity/situacao-obra.ts";
 import { CodigoObra } from "../entity/codigo-obra.ts";
+import { normalizarNome } from "../../compartilhado/texto.ts";
 
 /** "2027-01-10" ↔ Date (campos @db.Date não têm hora; usa-se UTC para não mudar de dia). */
 const paraData = (iso: string) => new Date(`${iso}T00:00:00Z`);
@@ -57,41 +61,68 @@ function paraResumo(linha: {
 export class RepositorioObrasPrisma implements RepositorioObras {
   constructor(private readonly prisma: PrismaService) {}
 
-  async existeAtivaComNome(nome: string): Promise<boolean> {
-    return (await this.prisma.cliente.obra.count({ where: { nome } })) > 0;
+  async existeAtivaComNome(nome: string, excetoCodigo?: string): Promise<boolean> {
+    return this.nomeAtivoEmUso(this.prisma.cliente, nome, excetoCodigo);
   }
 
-  async cadastrar(dados: DadosObra, gestorId: string): Promise<string> {
-    return this.prisma.cliente.$transaction(async (tx) => {
-      const ano = new Date().getFullYear();
-      const sequencia = await tx.sequenciaObra.upsert({
-        where: { ano },
-        update: { ultimo: { increment: 1 } },
-        create: { ano, ultimo: 1 },
-      });
-      const codigo = CodigoObra.gerar(ano, sequencia.ultimo).texto();
-      await tx.obra.create({
-        data: {
-          ...dados,
-          codigo,
-          inicioPrevisto: paraData(dados.inicioPrevisto),
-          gestorId,
-          terminoPrevisto: paraData(dados.terminoPrevisto),
-          descricao: dados.descricao ?? null,
-        },
-      });
-      await tx.vinculoObra.create({
-        data: { obraCodigo: codigo, usuarioId: gestorId, papel: "Gestor da obra" },
-      });
-      await tx.historicoObra.create({
-        data: {
-          obraCodigo: codigo,
-          autorId: gestorId,
-          operacao: "Cadastro da obra",
-        },
-      });
-      return codigo;
+  private async nomeAtivoEmUso(
+    banco: Pick<Prisma.TransactionClient, "obra">,
+    nome: string,
+    excetoCodigo?: string,
+  ): Promise<boolean> {
+    const ativas = await banco.obra.findMany({
+      where: { situacao: { notIn: ["Concluída", "Cancelada"] }, codigo: { not: excetoCodigo } },
+      select: { nome: true },
     });
+    return ativas.some((obra) => normalizarNome(obra.nome) === normalizarNome(nome));
+  }
+
+  /** Cadastro e alteração usam a mesma chave, inclusive em processos/conexões diferentes.
+   * O lock dura até commit/rollback. Hashes coincidentes só serializam nomes adicionais.
+   */
+  private async bloquearNome(tx: Prisma.TransactionClient, nome: string): Promise<void> {
+    await tx.$queryRaw`SELECT 1 AS bloqueado FROM pg_advisory_xact_lock(
+      hashtext('gestao-obras:obra-nome-ativo'), hashtext(${normalizarNome(nome)})
+    )`;
+  }
+
+  async cadastrar(dados: DadosCadastroObra, gestorId: string): Promise<string | undefined> {
+    return this.prisma.cliente.$transaction(
+      async (tx) => {
+        await this.bloquearNome(tx, dados.nome);
+        if (await this.nomeAtivoEmUso(tx, dados.nome)) return undefined;
+        const ano = new Date().getFullYear();
+        const sequencia = await tx.sequenciaObra.upsert({
+          where: { ano },
+          update: { ultimo: { increment: 1 } },
+          create: { ano, ultimo: 1 },
+        });
+        const codigo = CodigoObra.gerar(ano, sequencia.ultimo).texto();
+        await tx.obra.create({
+          data: {
+            ...dados,
+            codigo,
+            inicioPrevisto: paraData(dados.inicioPrevisto),
+            gestorId,
+            terminoPrevisto: paraData(dados.terminoPrevisto),
+            descricao: dados.descricao ?? null,
+            complemento: dados.complemento ?? null,
+          },
+        });
+        await tx.vinculoObra.create({
+          data: { obraCodigo: codigo, usuarioId: gestorId, papel: "Gestor da obra" },
+        });
+        await tx.historicoObra.create({
+          data: {
+            obraCodigo: codigo,
+            autorId: gestorId,
+            operacao: "Cadastro da obra",
+          },
+        });
+        return codigo;
+      },
+      { isolationLevel: "ReadCommitted" },
+    );
   }
 
   async listar(usuario: UsuarioAutenticado): Promise<ResumoObra[]> {
@@ -107,13 +138,29 @@ export class RepositorioObrasPrisma implements RepositorioObras {
   async obterPanorama(codigo: string): Promise<PanoramaObra | undefined> {
     const linha = await this.prisma.cliente.obra.findUnique({
       where: { codigo },
-      include: { tecnico: { include: { identidade: true } } },
+      include: {
+        tecnico: { include: { identidade: true } },
+        proprietario: { include: { identidade: true } },
+      },
     });
     if (!linha) return undefined;
     return {
       ...paraResumo(linha),
       tecnicoId: linha.tecnicoId,
       tecnicoNome: linha.tecnico?.identidade?.nome ?? null,
+      endereco:
+        linha.logradouro && linha.numero && linha.bairro && linha.cep
+          ? {
+              logradouro: linha.logradouro,
+              numero: linha.numero,
+              bairro: linha.bairro,
+              cep: linha.cep,
+              ...(linha.complemento ? { complemento: linha.complemento } : {}),
+            }
+          : null,
+      proprietario: linha.proprietario?.identidade
+        ? paraProprietario(linha.proprietario.identidade)
+        : null,
       inicioReal: linha.inicioReal && paraIso(linha.inicioReal),
       terminoReal: linha.terminoReal && paraIso(linha.terminoReal),
       versao: linha.versao,
@@ -171,6 +218,39 @@ export class RepositorioObrasPrisma implements RepositorioObras {
       await tx.historicoObra.create({ data: { obraCodigo: obra.codigo, ...operacao } });
       return true;
     });
+  }
+
+  async salvarDadosGerais(
+    codigo: string,
+    versao: number,
+    dados: DadosCadastroObra,
+    operacoes: OperacaoHistorico[],
+  ): Promise<boolean | "NomeEmUso"> {
+    return this.prisma.cliente.$transaction(
+      async (tx) => {
+        await this.bloquearNome(tx, dados.nome);
+        const atual = await tx.obra.findUnique({ where: { codigo }, select: { versao: true } });
+        if (!atual || atual.versao !== versao) return false;
+        if (await this.nomeAtivoEmUso(tx, dados.nome, codigo)) return "NomeEmUso" as const;
+        const { count } = await tx.obra.updateMany({
+          where: { codigo, versao }, // RF-OBR-20
+          data: {
+            ...dados,
+            inicioPrevisto: paraData(dados.inicioPrevisto),
+            terminoPrevisto: paraData(dados.terminoPrevisto),
+            descricao: dados.descricao ?? null,
+            complemento: dados.complemento ?? null,
+            versao: { increment: 1 },
+          },
+        });
+        if (count === 0) return false;
+        await tx.historicoObra.createMany({
+          data: operacoes.map((operacao) => ({ obraCodigo: codigo, ...operacao })),
+        });
+        return true;
+      },
+      { isolationLevel: "ReadCommitted" },
+    );
   }
 
   async listarVinculos(codigo: string): Promise<VinculoObra[]> {
@@ -242,6 +322,32 @@ export class RepositorioObrasPrisma implements RepositorioObras {
       throw erro;
     }
   }
+
+  async buscarProprietario(documento: string): Promise<Proprietario | undefined> {
+    const linha = await this.prisma.cliente.proprietarioIdentidade.findUnique({
+      where: { documento },
+    });
+    return linha ? paraProprietario(linha) : undefined;
+  }
+
+  async obterProprietario(id: string): Promise<Proprietario | undefined> {
+    const linha = await this.prisma.cliente.proprietarioIdentidade.findUnique({
+      where: { proprietarioId: id },
+    });
+    return linha ? paraProprietario(linha) : undefined;
+  }
+
+  async cadastrarProprietario(dados: DadosProprietario): Promise<string | undefined> {
+    try {
+      const criado = await this.prisma.cliente.proprietario.create({
+        data: { identidade: { create: dados } },
+      });
+      return criado.id;
+    } catch (erro) {
+      if ((erro as { code?: string }).code === "P2002") return undefined; // documento repetido
+      throw erro;
+    }
+  }
 }
 
 function paraProfissional(linha: {
@@ -257,5 +363,19 @@ function paraProfissional(linha: {
     conselho: linha.conselho as ProfissionalTecnico["conselho"],
     uf: linha.uf as ProfissionalTecnico["uf"],
     registro: linha.registro,
+  };
+}
+
+function paraProprietario(linha: {
+  proprietarioId: string;
+  tipoPessoa: string;
+  nome: string;
+  documento: string;
+}): Proprietario {
+  return {
+    id: linha.proprietarioId,
+    tipoPessoa: linha.tipoPessoa as Proprietario["tipoPessoa"],
+    nome: linha.nome,
+    documento: linha.documento,
   };
 }

@@ -1,8 +1,10 @@
 import type {
-  DadosObra,
+  DadosCadastroObra,
   DadosProfissionalTecnico,
+  DadosProprietario,
   PanoramaObra,
   ProfissionalTecnico,
+  Proprietario,
   ResumoObra,
 } from "../entity/esquema-obra.ts";
 import type { Obra } from "../entity/obra.ts";
@@ -34,8 +36,10 @@ export type AlteracaoVinculos =
  * SQL fica em infra/; nos testes, usa-se uma versão em memória.
  */
 export interface RepositorioObras {
-  existeAtivaComNome(nome: string): Promise<boolean>;
-  cadastrar(dados: DadosObra, gestorId: string): Promise<string>;
+  /** Nome igual ao de outra obra não encerrada, sem diferenciar maiúsculas e acentos (RF-OBR-04). */
+  existeAtivaComNome(nome: string, excetoCodigo?: string): Promise<boolean>;
+  /** Revalida o nome atomicamente; undefined se outra obra ativa já o utiliza. */
+  cadastrar(dados: DadosCadastroObra, gestorId: string): Promise<string | undefined>;
   listar(usuario: UsuarioAutenticado): Promise<ResumoObra[]>;
   obterPanorama(codigo: string): Promise<PanoramaObra | undefined>;
   /** Histórico da obra, do mais recente para o mais antigo (RF-OBR-42). */
@@ -45,6 +49,13 @@ export interface RepositorioObras {
   papeisDoUsuario(codigo: string, usuarioId: string): Promise<PapelObra[]>;
   /** Grava a obra e a operação no histórico; devolve false se a versão mudou (RF-OBR-20). */
   salvar(obra: Obra, operacao: OperacaoHistorico): Promise<boolean>;
+  /** Revalida o nome atomicamente. NomeEmUso em disputa; false se a versão mudou. */
+  salvarDadosGerais(
+    codigo: string,
+    versao: number,
+    dados: DadosCadastroObra,
+    operacoes: OperacaoHistorico[],
+  ): Promise<boolean | "NomeEmUso">;
   /** Vínculos vigentes (não revogados) da obra. */
   listarVinculos(codigo: string): Promise<VinculoObra[]>;
   /** Aplica a alteração, avança a versão e grava o histórico; false se a versão mudou. */
@@ -59,4 +70,9 @@ export interface RepositorioObras {
   obterProfissional(id: string): Promise<ProfissionalTecnico | undefined>;
   /** Devolve o id, ou undefined se a combinação conselho, UF e registro já existe (RF-OBR-10). */
   cadastrarProfissional(dados: DadosProfissionalTecnico): Promise<string | undefined>;
+  /** Proprietário pelo documento completo, só dígitos (RF-OBR-07). */
+  buscarProprietario(documento: string): Promise<Proprietario | undefined>;
+  obterProprietario(id: string): Promise<Proprietario | undefined>;
+  /** Devolve o id, ou undefined se o documento já está cadastrado (RF-OBR-08). */
+  cadastrarProprietario(dados: DadosProprietario): Promise<string | undefined>;
 }

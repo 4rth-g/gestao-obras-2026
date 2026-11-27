@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { cnpjValido, cpfValido, somenteDigitos } from "./documento.ts";
 import { PAPEIS_OBRA } from "./papel-obra.ts";
 import { SITUACOES_OBRA, type SituacaoObra } from "./situacao-obra.ts";
 
@@ -44,26 +45,97 @@ export const UFS = [
   "TO",
 ] as const;
 
-export const esquemaObra = z
+/** Campo opcional deixado em branco é gravado sem valor, e não como texto vazio. */
+const semValorSeVazio = (texto: string) => texto || undefined;
+
+/** Dados gerais da obra (UC-OBR-01 e UC-OBR-04). */
+const camposObra = z.object({
+  nome: z
+    .string("Obrigatório")
+    .trim()
+    .min(3, "Mínimo de 3 caracteres")
+    .max(120, "Máximo de 120 caracteres"),
+  tipo: z.enum(TIPOS_OBRA, "Escolha um tipo"),
+  cidade: z.string("Obrigatório").trim().min(1, "Obrigatório").max(60, "Máximo de 60 caracteres"),
+  uf: z.enum(UFS, "Escolha a UF"),
+  inicioPrevisto: z.iso.date("Data inválida"),
+  terminoPrevisto: z.iso.date("Data inválida"),
+  descricao: z
+    .string()
+    .trim()
+    .max(2000, "Máximo de 2.000 caracteres")
+    .transform(semValorSeVazio)
+    .optional(),
+});
+
+const datasEmOrdem = (dados: { inicioPrevisto: string; terminoPrevisto: string }) =>
+  dados.terminoPrevisto >= dados.inicioPrevisto;
+const mensagemDatas = {
+  message: "O término deve ser igual ou posterior ao início",
+  path: ["terminoPrevisto"],
+};
+
+export const esquemaObra = camposObra.refine(datasEmOrdem, mensagemDatas);
+export type DadosObra = z.infer<typeof esquemaObra>;
+
+/** Endereço da obra (tabela de campos da ERS; RF-OBR-01, 03). Cidade e UF vêm dos dados gerais. */
+const camposEndereco = {
+  logradouro: z
+    .string("Obrigatório")
+    .trim()
+    .min(1, "Obrigatório")
+    .max(120, "Máximo de 120 caracteres"),
+  numero: z
+    .string("Obrigatório")
+    .trim()
+    .min(1, "Obrigatório (ou S/N)")
+    .max(10, "Máximo de 10 caracteres"),
+  complemento: z
+    .string()
+    .trim()
+    .max(60, "Máximo de 60 caracteres")
+    .transform(semValorSeVazio)
+    .optional(),
+  bairro: z.string("Obrigatório").trim().min(1, "Obrigatório").max(60, "Máximo de 60 caracteres"),
+  cep: z
+    .string("Obrigatório")
+    .transform(somenteDigitos)
+    .refine((cep) => cep.length === 8, "CEP com 8 dígitos"),
+};
+
+/** Cadastro da obra (UC-OBR-01): dados gerais, endereço e proprietário obrigatórios. */
+export const esquemaCadastroObra = camposObra
+  .extend({
+    ...camposEndereco,
+    proprietarioId: z.uuid("Identificador do proprietário inválido"),
+  })
+  .refine(datasEmOrdem, mensagemDatas);
+export type DadosCadastroObra = z.infer<typeof esquemaCadastroObra>;
+export type EnderecoObra = Pick<
+  DadosCadastroObra,
+  "logradouro" | "numero" | "complemento" | "bairro" | "cep"
+>;
+
+export const TIPOS_PESSOA = ["Física", "Jurídica"] as const;
+
+/** Proprietário (tabela de campos da ERS; RF-OBR-08): CPF para Física, CNPJ para Jurídica. */
+export const esquemaProprietario = z
   .object({
+    tipoPessoa: z.enum(TIPOS_PESSOA, "Escolha o tipo de pessoa"),
     nome: z
       .string("Obrigatório")
       .trim()
       .min(3, "Mínimo de 3 caracteres")
-      .max(120, "Máximo de 120 caracteres"),
-    tipo: z.enum(TIPOS_OBRA, "Escolha um tipo"),
-    cidade: z.string("Obrigatório").trim().min(1, "Obrigatório"),
-    uf: z.enum(UFS, "Escolha a UF"),
-    inicioPrevisto: z.iso.date("Data inválida"),
-    terminoPrevisto: z.iso.date("Data inválida"),
-    descricao: z.string().max(2000, "Máximo de 2.000 caracteres").optional(),
+      .max(150, "Máximo de 150 caracteres"),
+    documento: z.string("Obrigatório").transform(somenteDigitos),
   })
-  .refine((dados) => dados.terminoPrevisto >= dados.inicioPrevisto, {
-    message: "O término deve ser igual ou posterior ao início",
-    path: ["terminoPrevisto"],
-  });
-
-export type DadosObra = z.infer<typeof esquemaObra>;
+  .refine(
+    (dados) =>
+      dados.tipoPessoa === "Física" ? cpfValido(dados.documento) : cnpjValido(dados.documento),
+    { message: "CPF ou CNPJ inválido para o tipo de pessoa", path: ["documento"] },
+  );
+export type DadosProprietario = z.infer<typeof esquemaProprietario>;
+export type Proprietario = DadosProprietario & { id: string };
 
 /** Conselhos de classe do Profissional técnico (glossário da ERS). */
 export const CONSELHOS = ["CREA", "CAU"] as const;
@@ -92,6 +164,9 @@ export type ResumoObra = DadosObra & {
 export type PanoramaObra = ResumoObra & {
   readonly tecnicoId: string | null;
   readonly tecnicoNome: string | null;
+  readonly endereco: EnderecoObra | null; // obras antigas não têm endereço
+  // O documento só vai a quem pode consultá-lo (tabela de permissões da ERS).
+  readonly proprietario: (Omit<Proprietario, "documento"> & { documento?: string }) | null;
   readonly inicioReal: string | null;
   readonly terminoReal: string | null;
   readonly versao: number;

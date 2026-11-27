@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@jest/globals";
 import type { PerfilAcesso, UsuarioAutenticado } from "../../compartilhado/usuario.ts";
+import type { DadosCadastroObra } from "../entity/esquema-obra.ts";
 import type { UsuarioDiretorio } from "./diretorio-usuarios.ts";
 import { ObraAplicacao } from "./obra-aplicacao.ts";
 import { diretorioEmMemoria, repositorioObrasEmMemoria } from "./repositorio-obras-em-memoria.ts";
@@ -37,6 +38,11 @@ async function cenario() {
       uf: "SE",
       inicioPrevisto: "2027-01-10",
       terminoPrevisto: "2027-12-20",
+      logradouro: "Rua A",
+      numero: "10",
+      bairro: "Centro",
+      cep: "49000000",
+      proprietarioId: "00000000-0000-4000-8000-000000000001",
     },
     gestor.id,
   );
@@ -383,6 +389,28 @@ describe("ObraAplicacao.buscarUsuarios (UC-OBR-06)", () => {
   });
 });
 
+describe("Proprietário no panorama (UC-OBR-03, tabela de permissões)", () => {
+  it.each([
+    ["Gestor da obra", true],
+    ["Cliente", true],
+    ["Integrante da equipe", false],
+    ["Responsável técnico", false],
+  ] as const)("documento visível para %s: %s", async (papel, visivel) => {
+    const { repositorio, aplicacao } = await cenario();
+    await repositorio.cadastrarProprietario({
+      tipoPessoa: "Física",
+      nome: "Maria Dona",
+      documento: "52998224725",
+    });
+    const ator = usuario("ATOR-1", papel === "Gestor da obra" ? "gestor" : "padrao");
+    repositorio.vinculos.push({ codigo: "OBR-1", usuarioId: ator.id, papel });
+    const panorama = await aplicacao.consultarPanorama(ator, "OBR-1");
+    expect(panorama?.proprietario?.nome).toBe("Maria Dona");
+    expect(panorama?.proprietario?.documento !== undefined).toBe(visivel);
+    expect(panorama?.endereco).toMatchObject({ logradouro: "Rua A", cep: "49000000" });
+  });
+});
+
 describe("RF-OBR-35: conta desativada não opera, mesmo com token ainda válido", () => {
   /** Cenário com o gestor desativado no diretório depois de autenticado. */
   async function cenarioGestorDesativado() {
@@ -438,5 +466,112 @@ describe("RF-OBR-35: conta desativada não opera, mesmo com token ainda válido"
       (await aplicacao.alterarSituacao(gestor, "OBR-1", "Cancelada", JUSTIFICATIVA, 0)).tipo,
     ).toBe("FalhaAoGravar");
     expect((await aplicacao.consultarPanorama(gestor, "OBR-1"))?.codigo).toBe("OBR-1");
+  });
+});
+
+describe("ObraAplicacao.alterarDadosGerais (UC-OBR-04)", () => {
+  /** Cenário com o proprietário 00000000-0000-4000-8000-000000000001 cadastrado e os dados atuais da obra OBR-1. */
+  async function cenarioDadosGerais() {
+    const { repositorio, aplicacao } = await cenario();
+    await repositorio.cadastrarProprietario({
+      tipoPessoa: "Física",
+      nome: "Maria Dona",
+      documento: "52998224725",
+    });
+    const dados: DadosCadastroObra = {
+      nome: "Residencial Jardim Rosa",
+      tipo: "residencial",
+      cidade: "Aracaju",
+      uf: "SE",
+      inicioPrevisto: "2027-01-10",
+      terminoPrevisto: "2027-12-20",
+      logradouro: "Rua A",
+      numero: "10",
+      bairro: "Centro",
+      cep: "49000000",
+      proprietarioId: "00000000-0000-4000-8000-000000000001",
+    };
+    return { repositorio, aplicacao, dados };
+  }
+
+  it("grava uma linha de histórico por campo alterado (RF-OBR-17, 40)", async () => {
+    const { repositorio, aplicacao, dados } = await cenarioDadosGerais();
+    const novos = { ...dados, nome: "Residencial Jardim Rosa II", cep: "49000-100" };
+    expect(await aplicacao.alterarDadosGerais(gestor, "OBR-1", novos, 0)).toEqual({
+      tipo: "DadosAlterados",
+    });
+    expect(repositorio.historico.slice(1).map((registro) => registro.atributos)).toEqual([
+      {
+        campo: "Nome",
+        valorAnterior: "Residencial Jardim Rosa",
+        valorNovo: "Residencial Jardim Rosa II",
+      },
+      { campo: "CEP", valorAnterior: "49000000", valorNovo: "49000100" },
+    ]);
+    expect(repositorio.estados.get("OBR-1")?.versao).toBe(1);
+  });
+
+  it("troca o proprietário guardando só a referência (RF-OBR-41)", async () => {
+    const { repositorio, aplicacao, dados } = await cenarioDadosGerais();
+    await repositorio.cadastrarProprietario({
+      tipoPessoa: "Jurídica",
+      nome: "Construtora X",
+      documento: "11222333000181",
+    });
+    await aplicacao.alterarDadosGerais(
+      gestor,
+      "OBR-1",
+      { ...dados, proprietarioId: "00000000-0000-4000-8000-000000000002" },
+      0,
+    );
+    expect(repositorio.historico.at(-1)?.atributos).toEqual({
+      campo: "Proprietário",
+      valorAnterior: "00000000-0000-4000-8000-000000000001",
+      valorNovo: "00000000-0000-4000-8000-000000000002",
+    });
+  });
+
+  it("campo opcional em branco não conta como alteração", async () => {
+    const { repositorio, aplicacao, dados } = await cenarioDadosGerais();
+    const doFormulario = { ...dados, descricao: "", complemento: "  " }; // a tela envia texto vazio
+    expect((await aplicacao.alterarDadosGerais(gestor, "OBR-1", doFormulario, 0)).tipo).toBe(
+      "SemAlteracao",
+    );
+    expect(repositorio.historico).toHaveLength(1);
+  });
+
+  it("não grava nada se nenhum campo mudou", async () => {
+    const { repositorio, aplicacao, dados } = await cenarioDadosGerais();
+    expect((await aplicacao.alterarDadosGerais(gestor, "OBR-1", dados, 0)).tipo).toBe(
+      "SemAlteracao",
+    );
+    expect(repositorio.historico).toHaveLength(1);
+  });
+
+  it("recusa nome de outra obra não encerrada, sem diferenciar maiúsculas e acentos (RF-OBR-04)", async () => {
+    const { repositorio, aplicacao, dados } = await cenarioDadosGerais();
+    await repositorio.cadastrar({ ...dados, nome: "Edifício Sol" }, gestor.id);
+    const resultado = await aplicacao.alterarDadosGerais(
+      gestor,
+      "OBR-1",
+      { ...dados, nome: "EDIFICIO  sol" },
+      0,
+    );
+    expect(resultado.tipo).toBe("NomeEmUso");
+  });
+
+  it("recusa campo inválido, obra encerrada, versão antiga e quem não pode alterar (RF-OBR-03, 26, 20)", async () => {
+    const { aplicacao, dados } = await cenarioDadosGerais();
+    expect(
+      (await aplicacao.alterarDadosGerais(gestor, "OBR-1", { ...dados, cep: "123" }, 0)).tipo,
+    ).toBe("CamposInvalidos");
+    expect((await aplicacao.alterarDadosGerais(gestor, "OBR-1", dados, 7)).tipo).toBe("Conflito");
+    expect(
+      (await aplicacao.alterarDadosGerais(usuario("PADRAO-1", "padrao"), "OBR-1", dados, 0)).tipo,
+    ).toBe("SemPermissao");
+    await aplicacao.alterarSituacao(gestor, "OBR-1", "Cancelada", JUSTIFICATIVA, 0);
+    expect((await aplicacao.alterarDadosGerais(gestor, "OBR-1", dados, 1)).tipo).toBe(
+      "ObraEncerrada",
+    );
   });
 });

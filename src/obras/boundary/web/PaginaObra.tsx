@@ -4,7 +4,9 @@ import { useParams } from "react-router";
 import type { ConsultaPanorama, ResultadoObra } from "../../control/obra-aplicacao.ts";
 import type { SituacaoObra } from "../../entity/situacao-obra.ts";
 import { buscarHistorico, buscarPanorama, enviarSituacao } from "./cliente-obras.ts";
+import { formatarCep, formatarDocumento } from "../../entity/documento.ts";
 import { useNomeUsuario } from "./nome-usuario.ts";
+import { AlteracaoDadosGerais } from "./AlteracaoDadosGerais.tsx";
 import { ResponsavelTecnico } from "./ResponsavelTecnico.tsx";
 import { VinculosObra } from "./VinculosObra.tsx";
 import "./obras.css";
@@ -62,7 +64,7 @@ export function PaginaObra() {
     queryFn: () => buscarPanorama(codigo),
   });
   const [telaAberta, setTelaAberta] = useState<
-    "situacao" | "historico" | "vinculos" | "tecnico" | null
+    "dados" | "situacao" | "historico" | "vinculos" | "tecnico" | null
   >(null);
   const [aviso, setAviso] = useState<string | null>(null);
 
@@ -79,10 +81,22 @@ export function PaginaObra() {
         {obra.tipo} · {obra.cidade}/{obra.uf} · Gestor responsável:{" "}
         {obra.gestorNome ?? nomeUsuario(obra.gestorId)} · Situação: <strong>{obra.situacao}</strong>
       </p>
+      {obra.endereco && (
+        <p>
+          {obra.endereco.logradouro}, {obra.endereco.numero}
+          {obra.endereco.complemento && ` – ${obra.endereco.complemento}`} – {obra.endereco.bairro}{" "}
+          – {obra.cidade}/{obra.uf} – CEP {formatarCep(obra.endereco.cep)}
+        </p>
+      )}
       <div className="obr-acoes">
         {obra.transicoes.length > 0 && (
           <button type="button" onClick={() => setTelaAberta("situacao")}>
             Alterar situação
+          </button>
+        )}
+        {obra.podeAlterarDados && obra.transicoes.length > 0 && (
+          <button type="button" onClick={() => setTelaAberta("dados")}>
+            Alterar dados gerais
           </button>
         )}
         {obra.podeAlterarDados && obra.transicoes.length > 0 && (
@@ -117,6 +131,15 @@ export function PaginaObra() {
           </dd>
         </div>
         <div>
+          <dt>Proprietário</dt>
+          <dd>
+            {obra.proprietario?.nome ?? "—"}
+            {obra.proprietario?.documento && (
+              <small>{formatarDocumento(obra.proprietario.documento)}</small>
+            )}
+          </dd>
+        </div>
+        <div>
           <dt>Responsável técnico</dt>
           <dd>{obra.tecnicoNome ?? "—"}</dd>
         </div>
@@ -143,6 +166,15 @@ export function PaginaObra() {
       {telaAberta === "historico" && <HistoricoObra codigo={obra.codigo} />}
       {telaAberta === "vinculos" && <VinculosObra obra={obra} />}
       {telaAberta === "tecnico" && <ResponsavelTecnico obra={obra} />}
+      {telaAberta === "dados" && (
+        <AlteracaoDadosGerais
+          obra={obra}
+          aoConcluir={(texto) => {
+            setAviso(texto);
+            setTelaAberta(null);
+          }}
+        />
+      )}
     </section>
   );
 }
