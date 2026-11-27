@@ -53,7 +53,7 @@ export function Layout() {
           </button>
         </p>
       </header>
-      <main>
+      <main className="conteudo">
         <Suspense fallback={<p role="status">Carregando página…</p>}>
           <Outlet />
         </Suspense>

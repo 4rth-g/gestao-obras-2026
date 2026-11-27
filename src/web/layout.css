@@ -60,3 +60,56 @@ body {
   font: inherit;
   cursor: pointer;
 }
+
+/* Estilo base das telas sem CSS próprio (a página começa num <section> sem classe).
+   Mesmas medidas e cores de obras.css e planejamento.css, para o sistema ficar uniforme. */
+.conteudo > section:not([class]) {
+  max-width: 64rem;
+  margin: 1.5rem auto;
+  padding: 0 1rem;
+  font-family: system-ui, sans-serif;
+  color: #172b3a;
+}
+.conteudo > section:not([class]) form {
+  border: 1px solid #627989;
+  border-radius: 0.4rem;
+  padding: 1rem;
+  margin: 1rem 0;
+}
+.conteudo > section:not([class]) label {
+  display: block;
+  margin: 0.75rem 0 0.35rem;
+}
+.conteudo > section:not([class]) :is(input, select, textarea) {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 38rem;
+  padding: 0.65rem;
+  border: 1px solid #627989;
+  border-radius: 0.25rem;
+  font: inherit;
+}
+.conteudo > section:not([class]) button {
+  margin: 0.75rem 0.5rem 0 0;
+  padding: 0.65rem 1rem;
+  min-height: 44px;
+  font: inherit;
+  cursor: pointer;
+}
+.conteudo > section:not([class]) table {
+  border-collapse: collapse;
+  margin: 0.5rem 0 1rem;
+}
+.conteudo > section:not([class]) :is(th, td) {
+  border-bottom: 1px solid #cdd6dc;
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+}
+.conteudo > section:not([class]) :focus-visible {
+  outline: 3px solid #125fa4;
+  outline-offset: 3px;
+}
+.conteudo > section:not([class]) [role="alert"] {
+  color: #a1260d;
+}
