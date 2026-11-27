@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { PAPEIS_OBRA } from "./papel-obra.ts";
+import { SITUACOES_OBRA, type SituacaoObra } from "./situacao-obra.ts";
 
 // Tabela C.3 da ERS em código (versão reduzida para o exemplo inicial).
 // O tipo sai do schema: uma fonte só para tela, servidor e testes.
@@ -56,11 +58,64 @@ export const esquemaObra = z
     terminoPrevisto: z.iso.date("Data inválida"),
     descricao: z.string().max(2000, "Máximo de 2.000 caracteres").optional(),
   })
-  .refine((o) => o.terminoPrevisto >= o.inicioPrevisto, {
+  .refine((dados) => dados.terminoPrevisto >= dados.inicioPrevisto, {
     message: "O término deve ser igual ou posterior ao início",
     path: ["terminoPrevisto"],
   });
 
 export type DadosObra = z.infer<typeof esquemaObra>;
 
-export type Obra = DadosObra & { readonly codigo: string };
+/** Conselhos de classe do Profissional técnico (glossário da ERS). */
+export const CONSELHOS = ["CREA", "CAU"] as const;
+
+/** Campos do Profissional técnico (tabela de campos da ERS; RF-OBR-10). */
+export const esquemaProfissionalTecnico = z.object({
+  nome: z
+    .string("Obrigatório")
+    .trim()
+    .min(3, "Mínimo de 3 caracteres")
+    .max(150, "Máximo de 150 caracteres"),
+  conselho: z.enum(CONSELHOS, "Escolha o conselho"),
+  uf: z.enum(UFS, "Escolha a UF"),
+  registro: z.string("Obrigatório").trim().min(1, "Obrigatório").max(20, "Máximo de 20 caracteres"),
+});
+export type DadosProfissionalTecnico = z.infer<typeof esquemaProfissionalTecnico>;
+export type ProfissionalTecnico = DadosProfissionalTecnico & { id: string };
+
+export type ResumoObra = DadosObra & {
+  readonly codigo: string;
+  readonly situacao: SituacaoObra;
+  readonly gestorId: string | null;
+};
+
+/** Panorama da obra (T-OBR-3, RF-OBR-38): dados gerais, situação e datas previstas e reais. */
+export type PanoramaObra = ResumoObra & {
+  readonly tecnicoId: string | null;
+  readonly tecnicoNome: string | null;
+  readonly inicioReal: string | null;
+  readonly terminoReal: string | null;
+  readonly versao: number;
+};
+
+/** Corpo da alteração de situação (UC-OBR-05); a versão é a que a tela leu (RF-OBR-20). */
+export const esquemaAlterarSituacao = z.object({
+  destino: z.enum(SITUACOES_OBRA, "Escolha a nova situação"),
+  justificativa: z.string().optional(),
+  versao: z.number().int(),
+});
+export type DadosAlterarSituacao = z.infer<typeof esquemaAlterarSituacao>;
+
+/** Corpos das operações de vínculos (UC-OBR-06); a versão é a que a tela leu (RF-OBR-20). */
+export const esquemaVincular = z.object({
+  usuarioId: z.string().min(1, "Escolha o usuário"),
+  papel: z.enum(PAPEIS_OBRA, "Escolha o papel"),
+  versao: z.number().int(),
+});
+export const esquemaVersao = z.object({ versao: z.number().int() });
+/** Responsável técnico da obra (UC-OBR-04): null retira o atual. */
+export const esquemaResponsavelTecnico = esquemaVersao.extend({
+  profissionalId: z.string().min(1).nullable(),
+});
+export const esquemaDesignarGestor = esquemaVersao.extend({
+  usuarioId: z.string().min(1, "Escolha o gestor"),
+});

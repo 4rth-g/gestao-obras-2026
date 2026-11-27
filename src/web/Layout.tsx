@@ -1,6 +1,20 @@
 import { Suspense } from "react";
-import { Link, Outlet } from "react-router";
+import { NavLink, Outlet } from "react-router";
 import { useAuth } from "react-oidc-context";
+import "./layout.css";
+
+/** Telas no menu do topo. Cada módulo acrescenta aqui uma linha com a sua rota. */
+const TELAS = [
+  { rota: "/obras", rotulo: "Obras" },
+  { rota: "/planejamento", rotulo: "Planejamento" },
+  { rota: "/marcos", rotulo: "Marcos" },
+  { rota: "/dependencias", rotulo: "Dependências" },
+  { rota: "/linhas-base", rotulo: "Linhas de base" },
+  { rota: "/execucao", rotulo: "Execução" },
+  { rota: "/historico", rotulo: "Histórico" },
+  { rota: "/orcamento", rotulo: "Orçamento" },
+  { rota: "/materiais", rotulo: "Materiais" },
+];
 
 /** Casca das telas: exige login (Keycloak) antes de mostrar qualquer módulo. */
 export function Layout() {
@@ -10,7 +24,7 @@ export function Layout() {
   if (auth.error) return <p role="alert">Falha no login: {auth.error.message}</p>;
   if (!auth.isAuthenticated) {
     return (
-      <main>
+      <main className="inicio">
         <h1>Sistema Web de Gestão de Obras</h1>
         <button type="button" onClick={() => void auth.signinRedirect()}>
           Entrar
@@ -21,16 +35,18 @@ export function Layout() {
 
   return (
     <>
-      <header>
+      <header className="topo">
+        <NavLink to="/" className="topo-sistema">
+          Início
+        </NavLink>
         <nav aria-label="Módulos">
-          <Link to="/">Início</Link> · <Link to="/obras">Obras</Link>·{" "}
-          <Link to="/planejamento">Planejamento</Link> · <Link to="/marcos">Marcos</Link> ·{" "}
-          <Link to="/dependencias">Dependências</Link> ·{" "}
-          <Link to="/linhas-base">Linhas de base</Link> · <Link to="/execucao">Execução</Link> ·{" "}
-          <Link to="/historico">Histórico</Link>
-          <Link to="/materiais">Materiais</Link>
+          {TELAS.map((tela) => (
+            <NavLink key={tela.rota} to={tela.rota}>
+              {tela.rotulo}
+            </NavLink>
+          ))}
         </nav>
-        <p>
+        <p className="topo-usuario">
           {auth.user?.profile.name}{" "}
           <button type="button" onClick={() => void auth.signoutRedirect()}>
             Sair
@@ -47,5 +63,10 @@ export function Layout() {
 }
 
 export function Inicio() {
-  return <h1>Sistema Web de Gestão de Obras</h1>;
+  return (
+    <section className="inicio">
+      <h1>Sistema Web de Gestão de Obras</h1>
+      <p>Escolha uma tela no menu acima.</p>
+    </section>
+  );
 }
