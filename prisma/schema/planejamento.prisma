@@ -14,10 +14,9 @@ model Etapa {
   inicioPlanejado  DateTime          @map("inicio_planejado") @db.Date
   terminoPlanejado DateTime          @map("termino_planejado") @db.Date
   obra             Obra              @relation(fields: [obraCodigo], references: [codigo], onDelete: Restrict)
+  previsoes        Previsao[]
   
-  previsoes Previsao[]
-
-  atividades Atividade[]
+  atividades       Atividade[]
 
   @@unique([obraCodigo, id])
   @@unique([obraCodigo, codigo])
@@ -72,7 +71,8 @@ model Atividade {
   motivoCancelamento           String?                @map("motivo_cancelamento") @db.VarChar(500)
   etapa                        Etapa                  @relation(fields: [obraCodigo, etapaId], references: [obraCodigo, id], onDelete: Restrict, map: "atividade_etapa_fkey")
 
-  previsoes Previsao[]
+  previsoes        Previsao[]
+  agendaMaquinario AgendaItem[]
 
   @@unique([obraCodigo, id])
   @@unique([obraCodigo, codigo])

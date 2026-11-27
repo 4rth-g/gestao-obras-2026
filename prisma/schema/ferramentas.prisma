@@ -1,4 +1,3 @@
-
 enum TipoItem {
   ferramenta
   equipamento
@@ -22,9 +21,7 @@ model ItemMaquinario {
 
   origem OrigemItem
 
-
-identificacao String? @unique @db.VarChar(80)
-
+  identificacao String? @unique @db.VarChar(80)
 
   diaria Decimal? @db.Decimal(18, 2)
 
@@ -33,6 +30,10 @@ identificacao String? @unique @db.VarChar(80)
   itemPedidoId String? @map("item_pedido_id") @db.Uuid
 
   qualificacoesExigidas QualificacaoExigidaItem[]
+  // UC-FER-02 a UC-FER-06 — Registros operacionais.
+  agenda                AgendaItem[]
+  bloqueios             BloqueioItem[]
+  historicos            HistoricoItem[]
 
   @@map("item_maquinario")
 }
@@ -46,4 +47,120 @@ model QualificacaoExigidaItem {
 
   @@id([itemId, qualificacaoId])
   @@map("qualificacao_exigida_item")
+}
+
+enum TipoAgenda {
+  reserva
+  alocacao
+}
+
+// UC-FER-02 e UC-FER-03 / RF-FER-03 a RF-FER-05.
+// P2 integrada — Anexo A.3.
+model AgendaItem {
+  id          String @id @default(uuid()) @db.Uuid
+  codigo      String @unique @db.Text
+  itemId      String @map("item_id") @db.Uuid
+  obraCodigo  String @map("obra_codigo") @db.VarChar(20)
+  atividadeId String @map("atividade_id") @db.Uuid
+
+  inicio DateTime   @db.Timestamptz
+  fim    DateTime   @db.Timestamptz
+  tipo   TipoAgenda
+
+  substituidaEm DateTime? @map("substituida_em") @db.Timestamptz
+
+  alocacaoSubstitutaId String? @unique @map("alocacao_substituta_id") @db.Uuid
+
+  // Referência externa ao PES.
+  operadorId String? @map("operador_id") @db.Uuid
+
+  // RF-FER-11 — Preservação do custo da alocação.
+  diariaSnapshot Decimal?  @map("diaria_snapshot") @db.Decimal(18, 2)
+  concluidaEm    DateTime? @map("concluida_em") @db.Timestamptz
+
+  autorId  String   @map("autor_id") @db.Uuid
+  criadaEm DateTime @default(now()) @map("criada_em") @db.Timestamptz
+
+  item ItemMaquinario @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  obra Obra           @relation(fields: [obraCodigo], references: [codigo], onDelete: Restrict)
+
+  atividade Atividade @relation(fields: [obraCodigo, atividadeId], references: [obraCodigo, id], onDelete: Restrict)
+
+  alocacaoSubstituta AgendaItem? @relation("SubstituicaoReservaFer", fields: [alocacaoSubstitutaId], references: [id], onDelete: Restrict)
+  reservaSubstituida AgendaItem? @relation("SubstituicaoReservaFer")
+
+  retiradas Retirada[]
+
+  @@index([itemId, tipo, inicio, fim])
+  @@index([obraCodigo, atividadeId])
+  @@map("agenda_item")
+}
+
+// UC-FER-04 / RF-FER-06.
+model Retirada {
+  id       String @id @default(uuid()) @db.Uuid
+  agendaId String @map("agenda_id") @db.Uuid
+
+  responsavelId String   @map("responsavel_id") @db.Uuid
+  instante      DateTime @default(now()) @db.Timestamptz
+
+  agenda AgendaItem @relation(fields: [agendaId], references: [id], onDelete: Restrict)
+
+  devolucao Devolucao?
+
+  @@index([agendaId])
+  @@map("retirada")
+}
+
+// UC-FER-05 / RF-FER-07.
+model Devolucao {
+  id         String @id @default(uuid()) @db.Uuid
+  retiradaId String @unique @map("retirada_id") @db.Uuid
+
+  autorId  String   @map("autor_id") @db.Uuid
+  instante DateTime @default(now()) @db.Timestamptz
+  condicao String   @db.Text
+
+  retirada Retirada @relation(fields: [retiradaId], references: [id], onDelete: Restrict)
+
+  @@map("devolucao")
+}
+
+// UC-FER-06 / RF-FER-08.
+model BloqueioItem {
+  id     String @id @default(uuid()) @db.Uuid
+  itemId String @map("item_id") @db.Uuid
+
+  inicio DateTime @db.Timestamptz
+  fim    DateTime @db.Timestamptz
+
+  motivo     String  @db.Text
+  manutencao Boolean
+
+  autorId             String    @map("autor_id") @db.Uuid
+  criadoEm            DateTime  @default(now()) @map("criado_em") @db.Timestamptz
+  encerradoEm         DateTime? @map("encerrado_em") @db.Timestamptz
+  autorEncerramentoId String?   @map("autor_encerramento_id") @db.Uuid
+
+  item ItemMaquinario @relation(fields: [itemId], references: [id], onDelete: Restrict)
+
+  @@index([itemId, inicio, fim])
+  @@map("bloqueio_item")
+}
+
+// RF-FER-10 — Histórico somente para inclusão.
+// A imutabilidade será protegida na migration SQL.
+model HistoricoItem {
+  id     String @id @default(uuid()) @db.Uuid
+  itemId String @map("item_id") @db.Uuid
+
+  autorId  String   @map("autor_id") @db.Uuid
+  operacao String   @db.VarChar(40)
+  dados    Json     @db.JsonB
+  instante DateTime @default(now()) @db.Timestamptz
+
+  item ItemMaquinario @relation(fields: [itemId], references: [id], onDelete: Restrict)
+
+  @@index([itemId, instante, id])
+  @@map("historico_item")
 }
