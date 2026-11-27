@@ -39,7 +39,8 @@ export type AlteracaoVinculos =
 export interface RepositorioObras {
   /** Nome igual ao de outra obra não encerrada, sem diferenciar maiúsculas e acentos (RF-OBR-04). */
   existeAtivaComNome(nome: string, excetoCodigo?: string): Promise<boolean>;
-  cadastrar(dados: DadosCadastroObra, gestorId: string): Promise<string>;
+  /** Revalida o nome atomicamente; undefined se outra obra ativa já o utiliza. */
+  cadastrar(dados: DadosCadastroObra, gestorId: string): Promise<string | undefined>;
   listar(usuario: UsuarioAutenticado): Promise<ResumoObra[]>;
   obterPanorama(codigo: string): Promise<PanoramaObra | undefined>;
   /** Histórico da obra, do mais recente para o mais antigo (RF-OBR-42). */
@@ -52,13 +53,13 @@ export interface RepositorioObras {
    * A Transacao das figuras 13 e 20 fica aqui dentro: obra e histórico no mesmo commit (RF-OBR-40).
    */
   salvar(obra: Obra, operacao: OperacaoHistorico): Promise<boolean>;
-  /** Grava os dados gerais e uma linha de histórico por campo alterado; false se a versão mudou. */
+  /** Revalida o nome atomicamente. NomeEmUso em disputa; false se a versão mudou. */
   salvarDadosGerais(
     codigo: string,
     versao: number,
     dados: DadosCadastroObra,
     operacoes: OperacaoHistorico[],
-  ): Promise<boolean>;
+  ): Promise<boolean | "NomeEmUso">;
   /** Vínculos vigentes (não revogados) da obra. */
   listarVinculos(codigo: string): Promise<VinculoObra[]>;
   /** Aplica a alteração, avança a versão e grava o histórico; false se a versão mudou. */

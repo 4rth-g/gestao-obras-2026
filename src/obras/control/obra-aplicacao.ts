@@ -386,6 +386,7 @@ export class ObraAplicacao {
     if (operacoes.length === 0) return falha("SemAlteracao");
     try {
       const gravou = await this.obras.salvarDadosGerais(codigo, versao, dados, operacoes);
+      if (gravou === "NomeEmUso") return { tipo: "NomeEmUso", nome: dados.nome };
       return gravou ? { tipo: "DadosAlterados" } : falha("Conflito");
     } catch {
       return falha("FalhaAoGravar");

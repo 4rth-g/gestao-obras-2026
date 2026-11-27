@@ -1,3 +1,4 @@
+import type { Prisma } from "../../servidor/prisma/gerado/client.ts";
 import { Injectable } from "@nestjs/common";
 import { PrismaService } from "../../servidor/prisma.service.ts";
 import type {
@@ -61,47 +62,69 @@ export class RepositorioObrasPrisma implements RepositorioObras {
   constructor(private readonly prisma: PrismaService) {}
 
   async existeAtivaComNome(nome: string, excetoCodigo?: string): Promise<boolean> {
-    const ativas = await this.prisma.cliente.obra.findMany({
+    return this.nomeAtivoEmUso(this.prisma.cliente, nome, excetoCodigo);
+  }
+
+  private async nomeAtivoEmUso(
+    banco: Pick<Prisma.TransactionClient, "obra">,
+    nome: string,
+    excetoCodigo?: string,
+  ): Promise<boolean> {
+    const ativas = await banco.obra.findMany({
       where: { situacao: { notIn: ["Concluída", "Cancelada"] }, codigo: { not: excetoCodigo } },
       select: { nome: true },
     });
     return ativas.some((obra) => normalizarNome(obra.nome) === normalizarNome(nome));
   }
 
-  async cadastrar(dados: DadosCadastroObra, gestorId: string): Promise<string> {
-    return this.prisma.cliente.$transaction(async (tx) => {
-      const ano = new Date().getFullYear();
-      const sequencia = await tx.sequenciaObra.upsert({
-        where: { ano },
-        update: { ultimo: { increment: 1 } },
-        create: { ano, ultimo: 1 },
-      });
-      const codigo = CodigoObra.gerar(ano, sequencia.ultimo).texto();
-      // RF-OBR-05: a situação nasce Em planejamento pelo valor padrão da coluna.
-      await tx.obra.create({
-        data: {
-          ...dados,
-          codigo,
-          inicioPrevisto: paraData(dados.inicioPrevisto),
-          gestorId,
-          terminoPrevisto: paraData(dados.terminoPrevisto),
-          descricao: dados.descricao ?? null,
-          complemento: dados.complemento ?? null,
-        },
-      });
-      // RF-OBR-06: quem cadastra vira Gestor da obra e gestor responsável (gestorId acima).
-      await tx.vinculoObra.create({
-        data: { obraCodigo: codigo, usuarioId: gestorId, papel: "Gestor da obra" },
-      });
-      await tx.historicoObra.create({
-        data: {
-          obraCodigo: codigo,
-          autorId: gestorId,
-          operacao: "Cadastro da obra",
-        },
-      });
-      return codigo;
-    });
+  /** Cadastro e alteração usam a mesma chave, inclusive em processos/conexões diferentes.
+   * O lock dura até commit/rollback. Hashes coincidentes só serializam nomes adicionais.
+   */
+  private async bloquearNome(tx: Prisma.TransactionClient, nome: string): Promise<void> {
+    await tx.$queryRaw`SELECT 1 AS bloqueado FROM pg_advisory_xact_lock(
+      hashtext('gestao-obras:obra-nome-ativo'), hashtext(${normalizarNome(nome)})
+    )`;
+  }
+
+  async cadastrar(dados: DadosCadastroObra, gestorId: string): Promise<string | undefined> {
+    return this.prisma.cliente.$transaction(
+      async (tx) => {
+        await this.bloquearNome(tx, dados.nome);
+        if (await this.nomeAtivoEmUso(tx, dados.nome)) return undefined;
+        const ano = new Date().getFullYear();
+        const sequencia = await tx.sequenciaObra.upsert({
+          where: { ano },
+          update: { ultimo: { increment: 1 } },
+          create: { ano, ultimo: 1 },
+        });
+        const codigo = CodigoObra.gerar(ano, sequencia.ultimo).texto();
+        // RF-OBR-05: a situação nasce Em planejamento pelo valor padrão da coluna.
+        await tx.obra.create({
+          data: {
+            ...dados,
+            codigo,
+            inicioPrevisto: paraData(dados.inicioPrevisto),
+            gestorId,
+            terminoPrevisto: paraData(dados.terminoPrevisto),
+            descricao: dados.descricao ?? null,
+            complemento: dados.complemento ?? null,
+          },
+        });
+        // RF-OBR-06: quem cadastra vira Gestor da obra e gestor responsável (gestorId acima).
+        await tx.vinculoObra.create({
+          data: { obraCodigo: codigo, usuarioId: gestorId, papel: "Gestor da obra" },
+        });
+        await tx.historicoObra.create({
+          data: {
+            obraCodigo: codigo,
+            autorId: gestorId,
+            operacao: "Cadastro da obra",
+          },
+        });
+        return codigo;
+      },
+      { isolationLevel: "ReadCommitted" },
+    );
   }
 
   async listar(usuario: UsuarioAutenticado): Promise<ResumoObra[]> {
@@ -204,25 +227,32 @@ export class RepositorioObrasPrisma implements RepositorioObras {
     versao: number,
     dados: DadosCadastroObra,
     operacoes: OperacaoHistorico[],
-  ): Promise<boolean> {
-    return this.prisma.cliente.$transaction(async (tx) => {
-      const { count } = await tx.obra.updateMany({
-        where: { codigo, versao }, // RF-OBR-20
-        data: {
-          ...dados,
-          inicioPrevisto: paraData(dados.inicioPrevisto),
-          terminoPrevisto: paraData(dados.terminoPrevisto),
-          descricao: dados.descricao ?? null,
-          complemento: dados.complemento ?? null,
-          versao: { increment: 1 },
-        },
-      });
-      if (count === 0) return false;
-      await tx.historicoObra.createMany({
-        data: operacoes.map((operacao) => ({ obraCodigo: codigo, ...operacao })),
-      });
-      return true;
-    });
+  ): Promise<boolean | "NomeEmUso"> {
+    return this.prisma.cliente.$transaction(
+      async (tx) => {
+        await this.bloquearNome(tx, dados.nome);
+        const atual = await tx.obra.findUnique({ where: { codigo }, select: { versao: true } });
+        if (!atual || atual.versao !== versao) return false;
+        if (await this.nomeAtivoEmUso(tx, dados.nome, codigo)) return "NomeEmUso" as const;
+        const { count } = await tx.obra.updateMany({
+          where: { codigo, versao }, // RF-OBR-20
+          data: {
+            ...dados,
+            inicioPrevisto: paraData(dados.inicioPrevisto),
+            terminoPrevisto: paraData(dados.terminoPrevisto),
+            descricao: dados.descricao ?? null,
+            complemento: dados.complemento ?? null,
+            versao: { increment: 1 },
+          },
+        });
+        if (count === 0) return false;
+        await tx.historicoObra.createMany({
+          data: operacoes.map((operacao) => ({ obraCodigo: codigo, ...operacao })),
+        });
+        return true;
+      },
+      { isolationLevel: "ReadCommitted" },
+    );
   }
 
   async listarVinculos(codigo: string): Promise<VinculoObra[]> {

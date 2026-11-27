@@ -22,15 +22,18 @@ export function repositorioObrasEmMemoria() {
   const proprietarios: Proprietario[] = [];
   const cadastros = new Map<string, DadosCadastroObra>();
 
+  const nomeAtivoEmUso = (nome: string, excetoCodigo?: string) =>
+    resumos.some(
+      (obra) =>
+        obra.codigo !== excetoCodigo &&
+        !["Concluída", "Cancelada"].includes(estados.get(obra.codigo)?.situacao ?? "") &&
+        normalizarNome(obra.nome) === normalizarNome(nome),
+    );
+
   const repositorio: RepositorioObras = {
-    existeAtivaComNome: async (nome, excetoCodigo) =>
-      resumos.some(
-        (obra) =>
-          obra.codigo !== excetoCodigo &&
-          !["Concluída", "Cancelada"].includes(estados.get(obra.codigo)?.situacao ?? "") &&
-          normalizarNome(obra.nome) === normalizarNome(nome),
-      ),
+    existeAtivaComNome: async (nome, excetoCodigo) => nomeAtivoEmUso(nome, excetoCodigo),
     cadastrar: async (dados, gestorId) => {
+      if (nomeAtivoEmUso(dados.nome)) return undefined;
       const codigo = `OBR-${resumos.length + 1}`;
       resumos.push({ ...dados, codigo, situacao: "Em planejamento", gestorId });
       cadastros.set(codigo, dados);
@@ -86,6 +89,7 @@ export function repositorioObrasEmMemoria() {
     salvarDadosGerais: async (codigo, versao, dados, operacoes) => {
       const estado = estados.get(codigo);
       if (estado?.versao !== versao) return false;
+      if (nomeAtivoEmUso(dados.nome, codigo)) return "NomeEmUso";
       estados.set(codigo, { ...estado, versao: versao + 1 });
       const indice = resumos.findIndex((obra) => obra.codigo === codigo);
       resumos[indice] = { ...resumos[indice]!, ...dados };
@@ -150,7 +154,7 @@ export function repositorioObrasEmMemoria() {
     obterProprietario: async (id) => proprietarios.find((dono) => dono.id === id),
     cadastrarProprietario: async (dados) => {
       if (proprietarios.some((dono) => dono.documento === dados.documento)) return undefined;
-      const id = `PROP-${proprietarios.length + 1}`;
+      const id = `00000000-0000-4000-8000-${String(proprietarios.length + 1).padStart(12, "0")}`;
       proprietarios.push({ ...dados, id });
       return id;
     },

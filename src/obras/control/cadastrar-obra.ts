@@ -24,13 +24,14 @@ export async function cadastrarObra(
     return camposInvalidos(validacao.error);
   }
   const dados = validacao.data;
-  if (await obras.existeAtivaComNome(dados.nome)) return { tipo: "NomeEmUso", nome: dados.nome }; // A4
-  if (!(await obras.obterProprietario(dados.proprietarioId))) {
-    return { tipo: "CamposInvalidos", erros: { proprietarioId: "Proprietário não encontrado" } };
-  }
-
   try {
+    if (await obras.existeAtivaComNome(dados.nome)) return { tipo: "NomeEmUso", nome: dados.nome }; // A4
+    if (!(await obras.obterProprietario(dados.proprietarioId))) {
+      return { tipo: "CamposInvalidos", erros: { proprietarioId: "Proprietário não encontrado" } };
+    }
+
     const codigo = await obras.cadastrar(dados, usuarioId);
+    if (codigo === undefined) return { tipo: "NomeEmUso", nome: dados.nome };
     return { tipo: "Cadastrada", codigo };
   } catch {
     return falha("FalhaAoGravar"); // E1

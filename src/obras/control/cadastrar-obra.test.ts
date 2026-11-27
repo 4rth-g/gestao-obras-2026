@@ -14,10 +14,10 @@ const entrada = {
   numero: "S/N",
   bairro: "Centro",
   cep: "49000-000", // com máscara: gravado só com dígitos
-  proprietarioId: "PROP-1",
+  proprietarioId: "00000000-0000-4000-8000-000000000001",
 };
 
-/** Repositório com o proprietário PROP-1 já cadastrado. */
+/** Repositório com o proprietário 00000000-0000-4000-8000-000000000001 já cadastrado. */
 async function repositorioComProprietario() {
   const repositorio = repositorioObrasEmMemoria();
   await repositorio.cadastrarProprietario({
@@ -92,7 +92,7 @@ describe("cadastrarObra (UC-OBR-01)", () => {
   it("RF-OBR-07: recusa proprietário que não está cadastrado", async () => {
     const resultado = await cadastrarObra(await repositorioComProprietario(), usuarioTeste, {
       ...entrada,
-      proprietarioId: "PROP-9",
+      proprietarioId: "00000000-0000-4000-8000-000000000009",
     });
     expect(resultado).toEqual({
       tipo: "CamposInvalidos",
