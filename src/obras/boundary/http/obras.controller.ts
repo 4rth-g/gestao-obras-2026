@@ -38,7 +38,10 @@ import {
   esquemaVincular,
 } from "../../entity/esquema-obra.ts";
 
-/** Fronteira HTTP do módulo Obras: traduz requisições em chamadas ao control. */
+/**
+ * Fronteira HTTP do módulo Obras: traduz requisições em chamadas ao control.
+ * Não há rota de exclusão de obras (RF-OBR-28): a obra é encerrada por Concluída ou Cancelada.
+ */
 @ApiTags("obras")
 @ApiBearerAuth()
 @Controller("api/obras")

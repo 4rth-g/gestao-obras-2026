@@ -35,6 +35,7 @@ export type AlteracaoVinculos =
  * O que o control precisa do banco (ObraRepositorio da figura 13 da P2). A implementação com
  * SQL fica em infra/; nos testes, usa-se uma versão em memória.
  */
+/** ObraRepositorio das figuras 13 e 20 da P2. */
 export interface RepositorioObras {
   /** Nome igual ao de outra obra não encerrada, sem diferenciar maiúsculas e acentos (RF-OBR-04). */
   existeAtivaComNome(nome: string, excetoCodigo?: string): Promise<boolean>;
@@ -47,7 +48,10 @@ export interface RepositorioObras {
   obterParaAtualizacao(codigo: string): Promise<Obra | undefined>;
   /** Papéis dos vínculos ativos do usuário na obra. */
   papeisDoUsuario(codigo: string, usuarioId: string): Promise<PapelObra[]>;
-  /** Grava a obra e a operação no histórico; devolve false se a versão mudou (RF-OBR-20). */
+  /**
+   * Grava a obra e a operação no histórico; devolve false se a versão mudou (RF-OBR-20).
+   * A Transacao das figuras 13 e 20 fica aqui dentro: obra e histórico no mesmo commit (RF-OBR-40).
+   */
   salvar(obra: Obra, operacao: OperacaoHistorico): Promise<boolean>;
   /** Revalida o nome atomicamente. NomeEmUso em disputa; false se a versão mudou. */
   salvarDadosGerais(

@@ -330,7 +330,11 @@ export class ObraAplicacao {
     );
   }
 
-  /** UC-OBR-04 Alterar dados gerais (RF-OBR-03, 04, 17, 20, 26, 40, 41). */
+  /**
+   * UC-OBR-04 Alterar dados gerais (RF-OBR-03, 04, 17, 20, 26, 40, 41).
+   * Desvio declarado: o UC-OBR-04 não tem fluxo detalhado na ERS nem diagrama na P2; segue o
+   * roteiro das figuras 13 e 20 (conta ativa → permissão → obra encerrada → versão → gravação).
+   */
   async alterarDadosGerais(
     usuario: UsuarioAutenticado,
     codigo: string,

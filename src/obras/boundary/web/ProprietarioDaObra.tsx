@@ -5,7 +5,8 @@ import { TIPOS_PESSOA, type Proprietario } from "../../entity/esquema-obra.ts";
 import { buscarProprietarioPorDocumento, enviarProprietario } from "./cliente-obras.ts";
 
 /**
- * UC-OBR-01, passo 2: busca o Proprietário pelo documento completo (RF-OBR-07); se não houver,
+ * UC-OBR-01, passo 2 (parte de Proprietário da T-OBR-7): busca o Proprietário pelo documento
+ * completo (RF-OBR-07); se não houver,
  * cadastra com o documento informado (A1, RF-OBR-08). Avisa a escolha por aoEscolher.
  */
 export function ProprietarioDaObra({

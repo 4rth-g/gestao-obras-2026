@@ -98,6 +98,7 @@ export class RepositorioObrasPrisma implements RepositorioObras {
           create: { ano, ultimo: 1 },
         });
         const codigo = CodigoObra.gerar(ano, sequencia.ultimo).texto();
+        // RF-OBR-05: a situação nasce Em planejamento pelo valor padrão da coluna.
         await tx.obra.create({
           data: {
             ...dados,
@@ -109,6 +110,7 @@ export class RepositorioObrasPrisma implements RepositorioObras {
             complemento: dados.complemento ?? null,
           },
         });
+        // RF-OBR-06: quem cadastra vira Gestor da obra e gestor responsável (gestorId acima).
         await tx.vinculoObra.create({
           data: { obraCodigo: codigo, usuarioId: gestorId, papel: "Gestor da obra" },
         });
