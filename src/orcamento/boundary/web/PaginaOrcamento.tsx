@@ -246,6 +246,7 @@ export function PaginaOrcamento() {
           setAviso(`Orçamento ${r.orcamento.codigoBase}-v1 cadastrado.`);
           setModoFormulario("fechado");
           await clienteQuery.invalidateQueries({ queryKey: ["orcamento", "obra", obraCodigo] });
+          await clienteQuery.invalidateQueries({ queryKey: ["panorama-financeiro", obraCodigo] });
           break;
         case "CamposInvalidos":
           setErros(r.erros);
@@ -287,6 +288,7 @@ export function PaginaOrcamento() {
           setAviso(`Revisão ${r.versao.codigoVersao} registrada com sucesso.`);
           setModoFormulario("fechado");
           await clienteQuery.invalidateQueries({ queryKey: ["orcamento", "obra", obraCodigo] });
+          await clienteQuery.invalidateQueries({ queryKey: ["panorama-financeiro", obraCodigo] });
           break;
         case "CamposInvalidos":
           setErros(r.erros);
