@@ -26,3 +26,29 @@ export interface RepositorioAgenda {
 
   criarReserva(dados: NovaReserva): Promise<ResultadoGravacaoReserva>;
 }
+
+// UC-FER-03 — Dados necessários para alocação sem operador.
+export type NovaAlocacao = NovaReserva;
+
+export type ResultadoGravacaoAlocacao =
+  | {
+      tipo: "Criada";
+      id: string;
+      reservaSubstituidaId: string | null;
+    }
+  | { tipo: "ItemNaoEncontrado" }
+  | { tipo: "ItemInativo" }
+  | {
+      tipo: "Conflito";
+      conflito: {
+        tipo: "reserva" | "alocacao" | "bloqueio";
+        inicio: string;
+        fim: string;
+      };
+    };
+
+export interface RepositorioAlocacao {
+  transacionar<T>(operacao: () => Promise<T>): Promise<T>;
+
+  criarAlocacao(dados: NovaAlocacao): Promise<ResultadoGravacaoAlocacao>;
+}

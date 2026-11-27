@@ -10,9 +10,14 @@ import { RepositorioQualificacoesPrisma } from "./infra/repositorio-qualificacoe
 import { ReservasMaquinarioController } from "./boundary/http/reservas-maquinario.controller.ts";
 import { REPOSITORIO_AGENDA } from "./control/repositorio-agenda.ts";
 import { RepositorioAgendaPrisma } from "./infra/repositorio-agenda-prisma.ts";
+import { AlocacoesMaquinarioController } from "./boundary/http/alocacoes-maquinario.controller.ts";
 
 @Module({
-  controllers: [ItensMaquinarioController, ReservasMaquinarioController],
+  controllers: [
+    ItensMaquinarioController,
+    ReservasMaquinarioController,
+    AlocacoesMaquinarioController,
+  ],
   providers: [
     RepositorioItensMaquinarioPrisma,
 
