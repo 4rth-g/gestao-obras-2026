@@ -44,3 +44,11 @@ export function podeConsultarLivroRazao(contexto: ContextoObraPlanejamento): boo
   if (!contexto.usuario.ativo) return false;
   return podeGerenciarOrcamento(contexto) || contexto.papeis.includes("Integrante da equipe");
 }
+
+export function podeConsultarPanoramaCompleto(contexto: ContextoObraPlanejamento): boolean {
+  return podeConsultarLivroRazao(contexto);
+}
+
+export function podeConsultarPanoramaResumido(contexto: ContextoObraPlanejamento): boolean {
+  return podeConsultarOrcamento(contexto);
+}
