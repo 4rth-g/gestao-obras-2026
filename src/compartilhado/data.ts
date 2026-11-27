@@ -1,8 +1,10 @@
+/** Horário de Brasília. O fuso é fixo para não depender da configuração do servidor (CI e containers usam UTC). */
+const FUSO_HORARIO = "America/Sao_Paulo";
+
 /**
- * Data de hoje (AAAA-MM-DD) no fuso do servidor. toISOString() sozinho usaria UTC
- * e, das 21h à meia-noite (UTC−3), devolveria o dia seguinte.
+ * Data de hoje (AAAA-MM-DD) no horário de Brasília. toISOString() usaria UTC e,
+ * das 21h à meia-noite, devolveria o dia seguinte.
  */
 export function dataDeHoje(agora = new Date()): string {
-  const local = new Date(agora.getTime() - agora.getTimezoneOffset() * 60_000);
-  return local.toISOString().slice(0, 10);
+  return new Intl.DateTimeFormat("en-CA", { timeZone: FUSO_HORARIO }).format(agora);
 }
