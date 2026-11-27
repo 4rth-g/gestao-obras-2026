@@ -89,6 +89,17 @@ export function PaginaMovimentacoes() {
     resolver: zodResolver(esquemaRegistrarTransferencia),
   });
 
+  const saidaDepositoId = formSaida.watch("depositoId");
+  const saidaMaterialId = formSaida.watch("materialId");
+  const saidaAtividadeId = formSaida.watch("atividadeId");
+
+  const reservasCompativeis = (reservas.data ?? []).filter((r) => {
+    if (saidaDepositoId && r.depositoId !== saidaDepositoId) return false;
+    if (saidaMaterialId && r.materialId !== saidaMaterialId) return false;
+    if (saidaAtividadeId && r.atividadeId !== saidaAtividadeId) return false;
+    return true;
+  });
+
   const mutEntrada = useMutation({ mutationFn: enviarEntradaMaterial });
   const mutSaida = useMutation({ mutationFn: enviarSaidaMaterial });
   const mutTransf = useMutation({ mutationFn: enviarTransferenciaMaterial });
@@ -127,7 +138,9 @@ export function PaginaMovimentacoes() {
         reservaId: dados.reservaId || undefined,
       });
       if (r.tipo === "Registrada") {
-        setAviso("Saída registrada e evento enviado ao Orçamento.");
+        setAviso(
+          "Saída registrada. Pendência de apropriação financeira gravada para processamento pelo Orçamento.",
+        );
         formSaida.reset({ obraCodigo });
         await clienteQuery.invalidateQueries({ queryKey: ["materiais-reservas", obraCodigo] });
       } else {
@@ -177,6 +190,9 @@ export function PaginaMovimentacoes() {
     <section>
       <h1>Materiais e Estoque — Movimentações</h1>
 
+      {obras.isError && <p role="alert">Não foi possível carregar a lista de obras.</p>}
+      {catalogo.isError && <p role="alert">Não foi possível carregar o catálogo de materiais.</p>}
+
       <label htmlFor="mov-obra">Obra</label>
       <select
         id="mov-obra"
@@ -202,6 +218,16 @@ export function PaginaMovimentacoes() {
 
       {obraCodigo && (
         <>
+          {depositos.isError && (
+            <p role="alert">Não foi possível carregar os depósitos desta obra.</p>
+          )}
+          {atividades.isError && (
+            <p role="alert">Não foi possível carregar as atividades do plano desta obra.</p>
+          )}
+          {reservas.isError && (
+            <p role="alert">Não foi possível carregar as reservas ativas desta obra.</p>
+          )}
+
           <h2>Registrar Entrada (T-MAT-3)</h2>
           <form onSubmit={formEntrada.handleSubmit(submeterEntrada)} noValidate>
             <input type="hidden" {...formEntrada.register("obraCodigo")} value={obraCodigo} />
@@ -251,7 +277,12 @@ export function PaginaMovimentacoes() {
           <form onSubmit={formSaida.handleSubmit(submeterSaida)} noValidate>
             <input type="hidden" {...formSaida.register("obraCodigo")} value={obraCodigo} />
             <label htmlFor="saida-deposito">Depósito de saída</label>
-            <select id="saida-deposito" {...formSaida.register("depositoId")}>
+            <select
+              id="saida-deposito"
+              {...formSaida.register("depositoId", {
+                onChange: () => formSaida.setValue("reservaId", ""),
+              })}
+            >
               <option value="">Selecione…</option>
               {depositos.data?.map((d) => (
                 <option key={d.id} value={d.id}>
@@ -264,7 +295,12 @@ export function PaginaMovimentacoes() {
             )}
 
             <label htmlFor="saida-material">Material da saída</label>
-            <select id="saida-material" {...formSaida.register("materialId")}>
+            <select
+              id="saida-material"
+              {...formSaida.register("materialId", {
+                onChange: () => formSaida.setValue("reservaId", ""),
+              })}
+            >
               <option value="">Selecione…</option>
               {catalogo.data?.map((m) => (
                 <option key={m.id} value={m.id}>
@@ -277,7 +313,12 @@ export function PaginaMovimentacoes() {
             )}
 
             <label htmlFor="saida-atividade">Atividade vinculada</label>
-            <select id="saida-atividade" {...formSaida.register("atividadeId")}>
+            <select
+              id="saida-atividade"
+              {...formSaida.register("atividadeId", {
+                onChange: () => formSaida.setValue("reservaId", ""),
+              })}
+            >
               <option value="">Selecione uma atividade…</option>
               {atividades.data?.map((a) => (
                 <option key={a.id} value={a.id}>
@@ -292,10 +333,11 @@ export function PaginaMovimentacoes() {
             <label htmlFor="saida-reserva">Reserva vinculada (opcional)</label>
             <select id="saida-reserva" {...formSaida.register("reservaId")}>
               <option value="">Saída avulsa (sem reserva)</option>
-              {reservas.data?.map((r) => (
+              {reservasCompativeis.map((r) => (
                 <option key={r.id} value={r.id}>
                   {r.materialDescricao} — {r.depositoNome} (restante:{" "}
-                  {r.quantidadeReservada - r.quantidadeAtendida} {r.unidadeEstoque})
+                  {Number((r.quantidadeReservada - r.quantidadeAtendida).toFixed(4))}{" "}
+                  {r.unidadeEstoque})
                 </option>
               ))}
             </select>
