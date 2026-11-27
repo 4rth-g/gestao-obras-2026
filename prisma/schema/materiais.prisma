@@ -65,10 +65,11 @@ model Movimentacao {
   observacao            String?   @db.VarChar(500)
   registradaEm          DateTime  @default(now()) @map("registrada_em") @db.Timestamptz
 
-  obra            Obra      @relation(fields: [obraCodigo], references: [codigo], onDelete: Restrict)
-  material        Material  @relation(fields: [materialId], references: [id], onDelete: Restrict)
-  depositoOrigem  Deposito  @relation("MovimentacaoOrigem", fields: [depositoOrigemId], references: [id], onDelete: Restrict)
-  depositoDestino Deposito? @relation("MovimentacaoDestino", fields: [depositoDestinoId], references: [id], onDelete: Restrict)
+  obra               Obra                           @relation(fields: [obraCodigo], references: [codigo], onDelete: Restrict)
+  material           Material                       @relation(fields: [materialId], references: [id], onDelete: Restrict)
+  depositoOrigem     Deposito                       @relation("MovimentacaoOrigem", fields: [depositoOrigemId], references: [id], onDelete: Restrict)
+  depositoDestino    Deposito?                      @relation("MovimentacaoDestino", fields: [depositoDestinoId], references: [id], onDelete: Restrict)
+  pendenciaOrcamento PendenciaApropriacaoOrcamento?
 
   @@index([obraCodigo, registradaEm])
   @@index([depositoOrigemId, materialId])
@@ -94,4 +95,25 @@ model Reserva {
 
   @@index([depositoId, materialId, situacao])
   @@map("reserva_material")
+}
+
+model PendenciaApropriacaoOrcamento {
+  id             String    @id @default(uuid()) @db.Uuid
+  movimentacaoId String    @unique @map("movimentacao_id") @db.Uuid
+  obraCodigo     String    @map("obra_codigo") @db.VarChar(20)
+  materialId     String    @map("material_id") @db.Uuid
+  atividadeId    String    @map("atividade_id") @db.Uuid
+  quantidade     Decimal   @db.Decimal(18, 4)
+  situacao       String    @default("Pendente") @db.VarChar(30) // Pendente | Processada | Falha
+  tentativas     Int       @default(0) @db.Integer
+  ultimoErro     String?   @map("ultimo_erro") @db.VarChar(500)
+  registradaEm   DateTime  @map("registrada_em") @db.Timestamptz
+  criadaEm       DateTime  @default(now()) @map("criada_em") @db.Timestamptz
+  processadaEm   DateTime? @map("processada_em") @db.Timestamptz
+
+  movimentacao Movimentacao @relation(fields: [movimentacaoId], references: [id], onDelete: Restrict)
+  obra         Obra         @relation(fields: [obraCodigo], references: [codigo], onDelete: Restrict)
+
+  @@index([obraCodigo, situacao])
+  @@map("pendencia_apropriacao_orcamento")
 }
