@@ -28,10 +28,10 @@ const corpo = {
   numero: "10",
   bairro: "Centro",
   cep: "49000000",
-  proprietarioId: "PROP-1",
+  proprietarioId: "00000000-0000-4000-8000-000000000001",
 };
 
-/** Repositório em memória com o proprietário PROP-1 já cadastrado. */
+/** Repositório em memória com o proprietário 00000000-0000-4000-8000-000000000001 já cadastrado. */
 function repositorioComProprietario() {
   const repositorio = repositorioObrasEmMemoria();
   void repositorio.cadastrarProprietario({

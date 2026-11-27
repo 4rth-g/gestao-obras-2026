@@ -42,7 +42,7 @@ async function cenario() {
       numero: "10",
       bairro: "Centro",
       cep: "49000000",
-      proprietarioId: "PROP-1",
+      proprietarioId: "00000000-0000-4000-8000-000000000001",
     },
     gestor.id,
   );
@@ -470,7 +470,7 @@ describe("RF-OBR-35: conta desativada não opera, mesmo com token ainda válido"
 });
 
 describe("ObraAplicacao.alterarDadosGerais (UC-OBR-04)", () => {
-  /** Cenário com o proprietário PROP-1 cadastrado e os dados atuais da obra OBR-1. */
+  /** Cenário com o proprietário 00000000-0000-4000-8000-000000000001 cadastrado e os dados atuais da obra OBR-1. */
   async function cenarioDadosGerais() {
     const { repositorio, aplicacao } = await cenario();
     await repositorio.cadastrarProprietario({
@@ -489,7 +489,7 @@ describe("ObraAplicacao.alterarDadosGerais (UC-OBR-04)", () => {
       numero: "10",
       bairro: "Centro",
       cep: "49000000",
-      proprietarioId: "PROP-1",
+      proprietarioId: "00000000-0000-4000-8000-000000000001",
     };
     return { repositorio, aplicacao, dados };
   }
@@ -518,11 +518,16 @@ describe("ObraAplicacao.alterarDadosGerais (UC-OBR-04)", () => {
       nome: "Construtora X",
       documento: "11222333000181",
     });
-    await aplicacao.alterarDadosGerais(gestor, "OBR-1", { ...dados, proprietarioId: "PROP-2" }, 0);
+    await aplicacao.alterarDadosGerais(
+      gestor,
+      "OBR-1",
+      { ...dados, proprietarioId: "00000000-0000-4000-8000-000000000002" },
+      0,
+    );
     expect(repositorio.historico.at(-1)?.atributos).toEqual({
       campo: "Proprietário",
-      valorAnterior: "PROP-1",
-      valorNovo: "PROP-2",
+      valorAnterior: "00000000-0000-4000-8000-000000000001",
+      valorNovo: "00000000-0000-4000-8000-000000000002",
     });
   });
 
