@@ -16,5 +16,8 @@ export {
 
 export type { ResultadoEventoFinanceiro } from "./control/gerenciar-custos.ts";
 export type { RecebimentoEventoFinanceiro } from "./boundary/http/integracao-orcamento.service.ts";
+export type { IndicadorFinanceiroObra } from "./control/consultar-panorama.ts";
+export type { ConsultaIndicadorOrcamento } from "./boundary/http/indicador-orcamento.service.ts";
 
 export const RECEBIMENTO_EVENTO_FINANCEIRO = Symbol("RecebimentoEventoFinanceiro");
+export const CONSULTA_INDICADOR_ORCAMENTO = Symbol("ConsultaIndicadorOrcamento");
