@@ -1,22 +1,21 @@
 import { describe, expect, it } from "@jest/globals";
+import { DIRETORIO_USUARIOS } from "../../control/diretorio-usuarios.ts";
+import {
+  diretorioEmMemoria,
+  repositorioObrasEmMemoria,
+} from "../../control/repositorio-obras-em-memoria.ts";
 import { ConflictException } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
-import type { DadosObra, Obra } from "../../entity/esquema-obra.ts";
-import { REPOSITORIO_OBRAS, type RepositorioObras } from "../../control/repositorio-obras.ts";
+import type { UsuarioAutenticado } from "../../../compartilhado/usuario.ts";
+import { REPOSITORIO_OBRAS } from "../../control/repositorio-obras.ts";
 import { ObrasController } from "./obras.controller.ts";
 
-function repositorioEmMemoria(): RepositorioObras {
-  const obras: Obra[] = [];
-  return {
-    existeAtivaComNome: async (nome) => obras.some((o) => o.nome === nome),
-    cadastrar: async (dados: DadosObra) => {
-      const codigo = `OBR-${obras.length + 1}`;
-      obras.push({ ...dados, codigo });
-      return codigo;
-    },
-    listar: async () => obras,
-  };
-}
+const usuarioTeste: UsuarioAutenticado = {
+  id: "USR-1",
+  nome: "Gestor Teste",
+  email: "gestor.teste@example.com",
+  perfis: ["gestor"],
+};
 
 const corpo = {
   nome: "Residencial Jardim Rosa",
@@ -32,12 +31,48 @@ describe("ObrasController", () => {
     // O módulo de teste troca o repositório Prisma por um em memória: sem banco.
     const modulo = await Test.createTestingModule({
       controllers: [ObrasController],
-      providers: [{ provide: REPOSITORIO_OBRAS, useValue: repositorioEmMemoria() }],
+      providers: [
+        { provide: REPOSITORIO_OBRAS, useValue: repositorioObrasEmMemoria() },
+        {
+          provide: DIRETORIO_USUARIOS,
+          useValue: diretorioEmMemoria([
+            { id: "USR-1", nome: "Gestor Teste", ativo: true, perfis: ["gestor"] },
+          ]),
+        },
+      ],
     }).compile();
     const controller = modulo.get(ObrasController);
 
-    expect(await controller.cadastrar(corpo)).toEqual({ tipo: "Cadastrada", codigo: "OBR-1" });
-    expect(await controller.listar()).toHaveLength(1);
-    await expect(controller.cadastrar(corpo)).rejects.toBeInstanceOf(ConflictException);
+    expect(await controller.cadastrar(corpo, usuarioTeste)).toEqual({
+      tipo: "Cadastrada",
+      codigo: "OBR-1",
+    });
+    expect(await controller.listar(usuarioTeste)).toHaveLength(1);
+    await expect(controller.cadastrar(corpo, usuarioTeste)).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+  });
+
+  it("recusa com 409 a alteração de situação com versão antiga (RF-OBR-20, E1)", async () => {
+    const modulo = await Test.createTestingModule({
+      controllers: [ObrasController],
+      providers: [
+        { provide: REPOSITORIO_OBRAS, useValue: repositorioObrasEmMemoria() },
+        {
+          provide: DIRETORIO_USUARIOS,
+          useValue: diretorioEmMemoria([
+            { id: "USR-1", nome: "Gestor Teste", ativo: true, perfis: ["gestor"] },
+          ]),
+        },
+      ],
+    }).compile();
+    const controller = modulo.get(ObrasController);
+    await controller.cadastrar(corpo, usuarioTeste);
+    const cancelar = { destino: "Cancelada", justificativa: "Falta de verba do dono", versao: 0 };
+
+    await controller.alterarSituacao("OBR-1", cancelar, usuarioTeste); // versão 0 → 1
+    await expect(
+      controller.alterarSituacao("OBR-1", cancelar, usuarioTeste),
+    ).rejects.toBeInstanceOf(ConflictException);
   });
 });

@@ -16,8 +16,8 @@ describe("esquemaObra", () => {
   });
 
   it("rejeita término antes do início, apontando o campo", () => {
-    const r = esquemaObra.safeParse({ ...valida, terminoPrevisto: "2026-01-01" });
-    expect(r.success).toBe(false);
-    expect(r.error?.issues[0]?.path).toEqual(["terminoPrevisto"]);
+    const resultado = esquemaObra.safeParse({ ...valida, terminoPrevisto: "2026-01-01" });
+    expect(resultado.success).toBe(false);
+    expect(resultado.error?.issues[0]?.path).toEqual(["terminoPrevisto"]);
   });
 });
