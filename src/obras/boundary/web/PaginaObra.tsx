@@ -55,7 +55,7 @@ function mensagem(resultado: ResultadoObra): string {
   }
 }
 
-/** T-OBR-3 Panorama da obra (UC-OBR-03, RF-OBR-38), com acesso a T-OBR-4 e T-OBR-6. */
+/** T-OBR-3 Panorama da obra (UC-OBR-03, RF-OBR-38), com acesso a T-OBR-4 e T-OBR-6. TelaObra das figuras 13 e 20. */
 export function PaginaObra() {
   const { codigo = "" } = useParams();
   const nomeUsuario = useNomeUsuario();

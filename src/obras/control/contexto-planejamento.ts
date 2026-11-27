@@ -12,6 +12,7 @@ export type ContextoObraPlanejamento = Readonly<{
   nome: string;
   inicioPrevisto: string;
   terminoPrevisto: string;
+  /** Os outros módulos recusam lançamentos em obra Concluída ou Cancelada (RF-OBR-27). */
   situacao: SituacaoObra;
   usuario: Readonly<{ id: string; ativo: boolean; administrador: boolean; gestor: boolean }>;
   papeis: readonly PapelObra[];

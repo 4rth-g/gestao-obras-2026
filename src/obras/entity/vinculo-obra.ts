@@ -1,7 +1,11 @@
 import type { PerfilAcesso } from "../../compartilhado/usuario.ts";
 import type { PapelObra } from "./papel-obra.ts";
 
-/** Vínculo vigente (não revogado) de um usuário com a obra: VinculoObra da figura 1 da P2. */
+/**
+ * Vínculo vigente (não revogado) de um usuário com a obra: VinculoObra da figura 1 da P2.
+ * Desvio declarado: o estaVigente() da figura é resolvido na consulta (revogadoEm nulo),
+ * então o repositório só devolve vínculos vigentes e o tipo não carrega revogadoEm.
+ */
 export type VinculoObra = { id: string; usuarioId: string; papel: PapelObra };
 
 /** O que as regras precisam saber do usuário a vincular. */
