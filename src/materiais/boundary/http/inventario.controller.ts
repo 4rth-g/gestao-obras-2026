@@ -1,0 +1,62 @@
+import { RECEBIMENTO_SAIDAS_MATERIAIS } from "../../control/inventario.ts";
+import {
+  Body,
+  Controller,
+  Post,
+  Param,
+  Inject,
+  ForbiddenException,
+  BadRequestException,
+  ConflictException,
+  InternalServerErrorException,
+} from "@nestjs/common";
+import { UsuarioAtual } from "../../../servidor/autenticacao/decoradores.ts";
+import type { UsuarioAutenticado } from "../../../compartilhado/usuario.ts";
+import {
+  REPOSITORIO_INVENTARIO,
+  CONSULTA_OBRAS_PLANEJAMENTO,
+  CONSULTA_PLANEJAMENTO,
+  REGISTRO_REFERENCIAS_ETAPA,
+  registrarSaidaInventario,
+  type ServicosInventario,
+} from "../../control/inventario.ts";
+function responder<
+  T extends {
+    tipo: string;
+  },
+>(r: T) {
+  if (r.tipo === "Sucesso") return r;
+  if (r.tipo === "SemPermissao") throw new ForbiddenException(r);
+  if (r.tipo.startsWith("Falha")) throw new InternalServerErrorException(r);
+  if (r.tipo === "CamposInvalidos") throw new BadRequestException(r);
+  throw new ConflictException(r);
+}
+@Controller("api/materiais/obras/:obra/inventario")
+export class InventarioController {
+  private readonly s: ServicosInventario;
+  constructor(
+    @Inject(RECEBIMENTO_SAIDAS_MATERIAIS)
+    custos: ServicosInventario["custos"],
+    @Inject(REPOSITORIO_INVENTARIO)
+    repo: ServicosInventario["repo"],
+    @Inject(CONSULTA_OBRAS_PLANEJAMENTO)
+    obras: ServicosInventario["obras"],
+    @Inject(CONSULTA_PLANEJAMENTO)
+    plano: ServicosInventario["plano"],
+    @Inject(REGISTRO_REFERENCIAS_ETAPA)
+    referencias: ServicosInventario["referencias"],
+  ) {
+    this.s = { repo, obras, plano, referencias, custos };
+  }
+  @Post("saidas")
+  async sair(
+    @Param("obra")
+    obra: string,
+    @UsuarioAtual()
+    u: UsuarioAutenticado,
+    @Body()
+    d: unknown,
+  ) {
+    return responder(await registrarSaidaInventario(this.s, u, obra, d));
+  }
+}
