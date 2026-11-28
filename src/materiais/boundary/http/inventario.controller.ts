@@ -17,6 +17,7 @@ import {
   CONSULTA_OBRAS_PLANEJAMENTO,
   CONSULTA_PLANEJAMENTO,
   REGISTRO_REFERENCIAS_ETAPA,
+  solicitarAjuste,
   registrarSaidaInventario,
   type ServicosInventario,
 } from "../../control/inventario.ts";
@@ -47,6 +48,17 @@ export class InventarioController {
     referencias: ServicosInventario["referencias"],
   ) {
     this.s = { repo, obras, plano, referencias, custos };
+  }
+  @Post("ajustes")
+  async solicitar(
+    @Param("obra")
+    obra: string,
+    @UsuarioAtual()
+    u: UsuarioAutenticado,
+    @Body()
+    d: unknown,
+  ) {
+    return responder(await solicitarAjuste(this.s, u, obra, d));
   }
   @Post("saidas")
   async sair(
