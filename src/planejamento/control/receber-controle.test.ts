@@ -461,3 +461,19 @@ describe("Consulta parcial de disponibilidade", () => {
     });
   });
 });
+
+it("consulta de recursos exclui Atividade cancelada antes de chamar fontes oficiais", async () => {
+  const t = ambiente();
+  t.plano = { ...t.plano, atividades: t.plano.atividades.map((a) => ({ ...a, cancelada: true })) };
+  const pedidos: unknown[] = [];
+  const fonte: FonteDisponibilidade = {
+    origem: "Materiais e Estoque",
+    consultar: async (p) => {
+      pedidos.push(p);
+      return { tipo: "Consultada", impedimentos: [] };
+    },
+  };
+  const r = await consultarImpedimentos(t.deps, t.u, "OBR-1", [fonte]);
+  expect(r.tipo).toBe("ImpedimentosConsultados");
+  expect(pedidos).toEqual([{ obra: "OBR-1", atividades: [] }]);
+});

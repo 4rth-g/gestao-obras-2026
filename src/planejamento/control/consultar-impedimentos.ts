@@ -85,11 +85,13 @@ export async function consultarImpedimentos(
         pedido: {
           obra,
           atividades:
-            plano?.atividades.map((a) => ({
-              id: a.id,
-              inicioPlanejado: a.inicioPlanejado,
-              terminoPlanejado: a.terminoPlanejado,
-            })) ?? [],
+            plano?.atividades
+              .filter((a) => !a.cancelada)
+              .map((a) => ({
+                id: a.id,
+                inicioPlanejado: a.inicioPlanejado,
+                terminoPlanejado: a.terminoPlanejado,
+              })) ?? [],
         },
       };
     });

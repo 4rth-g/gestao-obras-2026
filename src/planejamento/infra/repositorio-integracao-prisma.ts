@@ -44,7 +44,8 @@ export class RepositorioIntegracaoPrisma implements RepositorioIntegracao {
               data: {
                 id: i.id,
                 obraCodigo: i.obra,
-                atividadeId: i.atividadeId,
+                atividadeId: i.atividadeId ?? null,
+                etapaId: i.etapaId ?? null,
                 tipo: i.tipo,
                 chaveOrigem: i.chaveOrigem,
                 descricao: i.descricao,
@@ -75,6 +76,8 @@ export class RepositorioIntegracaoPrisma implements RepositorioIntegracao {
               const { obraCodigo, ...campos } = i;
               return esquemaImpedimentoControle.parse({
                 ...campos,
+                atividadeId: i.atividadeId ?? undefined,
+                etapaId: i.etapaId ?? undefined,
                 obra: obraCodigo,
                 inicio: i.inicio.toISOString().slice(0, 10),
                 termino: i.termino.toISOString().slice(0, 10),

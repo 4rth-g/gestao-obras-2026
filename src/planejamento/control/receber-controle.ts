@@ -24,11 +24,19 @@ export async function receberControle(
         ? { tipo: "Repetido" as const, resultado: anterior.resultado }
         : { tipo: "ChaveReutilizada" as const };
     if (obraEncerrada(c)) return { tipo: "ObraEncerrada" as const };
-    const a = (await tx.plano(e.obra)).atividades.find((a) => a.id === e.atividadeId);
-    if (!a) return { tipo: "NaoEncontrada" as const };
-    if (a.cancelada) return { tipo: "AtividadeCancelada" as const };
+    const plano = await tx.plano(e.obra);
+    const a = e.atividadeId ? plano.atividades.find((a) => a.id === e.atividadeId) : undefined;
+    if (e.atividadeId && !a) return { tipo: "NaoEncontrada" as const };
+    if (a?.cancelada) return { tipo: "AtividadeCancelada" as const };
+    if (
+      e.tipo !== "AndamentoRegistrado" &&
+      e.etapaId &&
+      !plano.etapas.some((t) => t.id === e.etapaId)
+    )
+      return { tipo: "NaoEncontrada" as const };
     let resultado: ConfirmacaoEvento;
     if (e.tipo === "AndamentoRegistrado") {
+      if (!a) return { tipo: "NaoEncontrada" as const };
       if (!podeAtualizarProgresso(c, a)) return { tipo: "AcessoNegado" as const };
       if (a.versao !== e.progresso.versao) return { tipo: "Conflito" as const };
       const r = atualizarProgresso(
