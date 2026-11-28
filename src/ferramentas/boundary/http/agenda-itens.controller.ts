@@ -1,11 +1,15 @@
 import { REGISTRO_CUSTOS } from "../../control/contratos-agenda.ts";
 import {
   BadRequestException,
+  Body,
+  ConflictException,
   Controller,
   ForbiddenException,
   Get,
   Inject,
+  InternalServerErrorException,
   Param,
+  Post,
   Query,
 } from "@nestjs/common";
 import { z } from "zod";
@@ -19,7 +23,30 @@ import {
   CONSULTA_OPERADORES_PESSOAS,
   REPOSITORIO_AGENDA_ITENS,
 } from "../../control/contratos-agenda.ts";
-import { consultarAgendaItens, type ServicosAgendaItens } from "../../control/manter-agenda.ts";
+import {
+  registrarAgendaItem,
+  consultarAgendaItens,
+  type ResultadoAgendaItem,
+  type ServicosAgendaItens,
+} from "../../control/manter-agenda.ts";
+function responder(r: ResultadoAgendaItem) {
+  switch (r.tipo) {
+    case "Sucesso":
+      return r;
+    case "SemPermissao":
+      throw new ForbiddenException(r);
+    case "CamposInvalidos":
+    case "ItemInvalido":
+    case "AtividadeInvalida":
+    case "OperadorIndisponivel":
+    case "QualificacoesAusentes":
+      throw new BadRequestException(r);
+    case "FalhaAoGravar":
+      throw new InternalServerErrorException(r);
+    default:
+      throw new ConflictException(r);
+  }
+}
 @Controller("api/ferramentas/obras/:obra/agenda")
 export class AgendaItensController {
   private readonly s: ServicosAgendaItens;
@@ -54,5 +81,16 @@ export class AgendaItensController {
     const r = await consultarAgendaItens(this.s, u, obra, itemId);
     if (r.tipo === "SemPermissao") throw new ForbiddenException(r);
     return r;
+  }
+  @Post("reservas")
+  async reservar(
+    @Param("obra")
+    obra: string,
+    @UsuarioAtual()
+    u: UsuarioAutenticado,
+    @Body()
+    d: unknown,
+  ) {
+    return responder(await registrarAgendaItem(this.s, u, obra, "Reserva", d));
   }
 }
