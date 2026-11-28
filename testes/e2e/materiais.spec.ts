@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { cadastrarObra } from "./apoio-obras.ts";
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { Client } from "pg";
@@ -40,17 +41,9 @@ test("UC-MAT-01: persiste saldo_resultante na entrada e conserva estoque na tran
     };
   });
 
-  await page.getByRole("link", { name: "Obras" }).click();
-
+  // Cadastro completo da obra (endereço e proprietário, UC-OBR-01) pelo helper de Obras.
   const nomeObra = `Obra Materiais ${Date.now()}`;
-  await page.getByLabel("Nome").fill(nomeObra);
-  await page.getByLabel("Tipo").selectOption("residencial");
-  await page.getByLabel("Cidade").fill("Aracaju");
-  await page.getByLabel("UF").selectOption("SE");
-  await page.getByLabel("Início previsto").fill("2027-01-10");
-  await page.getByLabel("Término previsto").fill("2027-12-20");
-  await page.getByRole("button", { name: "Cadastrar" }).click();
-  await expect(page.getByText(/cadastrada\./)).toBeVisible();
+  await cadastrarObra(page, nomeObra);
 
   const materialId = randomUUID();
   const depOrigemId = randomUUID();
@@ -75,7 +68,7 @@ test("UC-MAT-01: persiste saldo_resultante na entrada e conserva estoque na tran
     await dbMaterial.end();
   }
 
-  await page.getByRole("link", { name: "Materiais" }).click();
+  await page.getByRole("link", { name: "Materiais", exact: true }).click();
   await expect(
     page.getByRole("heading", {
       name: "Materiais e Estoque — Entradas e Transferências",
@@ -91,11 +84,14 @@ test("UC-MAT-01: persiste saldo_resultante na entrada e conserva estoque na tran
   const dbObra = conectarBanco();
   await dbObra.connect();
   try {
-    await dbObra.query(
-      `INSERT INTO vinculo_obra (id, obra_codigo, usuario_id, papel)
-       VALUES ($1, $2, $3, 'Gestor da obra')`,
-      [randomUUID(), codigoObra, sessao.profile.sub],
+    // O cadastro pela tela já cria o vínculo ativo do gestor.
+    const vinculos = await dbObra.query<{ papel: string }>(
+      `SELECT papel FROM vinculo_obra
+        WHERE obra_codigo = $1 AND usuario_id = $2
+          AND papel = 'Gestor da obra' AND revogado_em IS NULL`,
+      [codigoObra, sessao.profile.sub],
     );
+    expect(vinculos.rows).toEqual([{ papel: "Gestor da obra" }]);
     await dbObra.query(
       `INSERT INTO deposito (id, obra_codigo, nome, ativo)
        VALUES ($1, $3, 'Almoxarifado Central', true), ($2, $3, 'Frente Bloco B', true)`,

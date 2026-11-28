@@ -25,12 +25,7 @@ export type ResultadoMovimentacao =
 export type ResultadoConsultaObra<T> = { tipo: "Autorizado"; dados: T } | { tipo: "SemPermissao" };
 
 const SITUACOES_BLOQUEADAS = new Set(["Concluída", "Cancelada"]);
-const PAPEIS_CONSULTA_OBRA = new Set([
-  "Integrante da equipe",
-  "Responsável técnico",
-  "Responsável financeiro",
-  "Cliente",
-]);
+const PAPEIS_CONSULTA_OBRA = new Set(["Integrante da equipe", "Cliente"]);
 
 /** RF-OBR-36: papel "Gestor da obra" só é válido com perfil global Gestor. */
 export function podeMovimentarNaObra(contexto: {
