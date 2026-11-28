@@ -25,16 +25,72 @@ body {
   outline: 3px solid #8cc4f5;
   outline-offset: 2px;
 }
-.topo nav a.active {
-  background: #125fa4; /* tela atual (NavLink marca a classe active) */
-}
 .topo-sistema {
   font-weight: 700;
 }
-.topo nav {
+/* Menu lateral: um bloco por módulo da ERS, todos os links visíveis, com rolagem própria. */
+.corpo {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem;
+  align-items: flex-start;
+}
+.lateral {
+  position: sticky;
+  top: 0;
+  flex: 0 0 15rem;
+  box-sizing: border-box;
+  max-height: 100vh;
+  overflow-y: auto;
+  padding: 0.5rem 0.5rem 1rem;
+  background: #1f3647;
+  font-size: 0.95rem;
+  font-family: system-ui, sans-serif;
+}
+.lateral-grupo {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 0.5rem;
+}
+.lateral-grupo-rotulo {
+  padding: 0.2rem 0.6rem;
+  font-size: 0.7rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #b8c9d6;
+}
+.lateral a {
+  padding: 0.2rem 0.6rem;
+  border-radius: 0.25rem;
+  color: #fff;
+  text-decoration: none;
+}
+.lateral a:hover {
+  background: #2b4457;
+}
+.lateral a:focus-visible {
+  outline: 3px solid #8cc4f5;
+  outline-offset: -3px;
+}
+.lateral a.active {
+  background: #125fa4; /* tela atual (NavLink marca a classe active) */
+}
+.conteudo {
+  flex: 1;
+  min-width: 0;
+}
+/* Tela estreita: o menu volta para cima, em blocos lado a lado. */
+@media (max-width: 48rem) {
+  .corpo {
+    flex-direction: column;
+  }
+  .lateral {
+    position: static;
+    flex-basis: auto;
+    width: 100%;
+    max-height: none;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 1rem;
+  }
 }
 .topo-usuario {
   margin: 0 0 0 auto;
