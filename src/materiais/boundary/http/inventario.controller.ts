@@ -9,6 +9,7 @@ import {
   BadRequestException,
   ConflictException,
   InternalServerErrorException,
+  ParseUUIDPipe,
 } from "@nestjs/common";
 import { UsuarioAtual } from "../../../servidor/autenticacao/decoradores.ts";
 import type { UsuarioAutenticado } from "../../../compartilhado/usuario.ts";
@@ -18,6 +19,8 @@ import {
   CONSULTA_PLANEJAMENTO,
   REGISTRO_REFERENCIAS_ETAPA,
   solicitarAjuste,
+  decidirAjuste,
+  definirMinimo,
   registrarSaidaInventario,
   type ServicosInventario,
 } from "../../control/inventario.ts";
@@ -59,6 +62,30 @@ export class InventarioController {
     d: unknown,
   ) {
     return responder(await solicitarAjuste(this.s, u, obra, d));
+  }
+  @Post("ajustes/:id/decisao")
+  async decidir(
+    @Param("obra")
+    obra: string,
+    @Param("id", ParseUUIDPipe)
+    id: string,
+    @UsuarioAtual()
+    u: UsuarioAutenticado,
+    @Body()
+    d: unknown,
+  ) {
+    return responder(await decidirAjuste(this.s, u, obra, id, d));
+  }
+  @Post("minimo")
+  async minimo(
+    @Param("obra")
+    obra: string,
+    @UsuarioAtual()
+    u: UsuarioAutenticado,
+    @Body()
+    d: unknown,
+  ) {
+    return responder(await definirMinimo(this.s, u, obra, d));
   }
   @Post("saidas")
   async sair(
