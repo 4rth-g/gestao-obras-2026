@@ -78,7 +78,12 @@ export function ImpedimentosPlano({ obra, usuarioId }: { obra: string; usuarioId
                   </strong>
                   <p>{i.descricao}</p>
                   <p>
-                    Atividade: {i.atividadeId} · Período: {i.inicio} a {i.termino}
+                    {i.atividadeId
+                      ? `Atividade: ${i.atividadeId}`
+                      : i.etapaId
+                        ? `Etapa: ${i.etapaId}`
+                        : "Obra inteira"}{" "}
+                    · Período: {i.inicio} a {i.termino}
                   </p>
                   <p>
                     Origem: {i.origem} · Referência: {i.chaveOrigem}
