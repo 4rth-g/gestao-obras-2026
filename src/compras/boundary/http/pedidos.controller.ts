@@ -23,6 +23,11 @@ import {
   type ResultadoPedido,
   type ServicosPedidos,
 } from "../../control/manter-pedidos.ts";
+import { registrarRecebimento } from "../../control/registrar-recebimento.ts";
+import {
+  ENTRADA_RECEBIMENTO_COMPRAS,
+  type EntradaRecebimentoCompras,
+} from "../../control/contratos-pedidos.ts";
 import {
   CATALOGO_COMPRAS,
   CONSULTA_OBRAS_PLANEJAMENTO,
@@ -53,24 +58,16 @@ export function responderPedido(r: ResultadoPedido) {
 export class PedidosController {
   private readonly s: ServicosPedidos;
   constructor(
-    @Inject(REPOSITORIO_PEDIDOS)
-    repo: ServicosPedidos["repo"],
-    @Inject(CONSULTA_OBRAS_PLANEJAMENTO)
-    obras: ServicosPedidos["obras"],
-    @Inject(CATALOGO_COMPRAS)
-    catalogo: ServicosPedidos["catalogo"],
-    @Inject(REGISTRO_CUSTOS)
-    custos: ServicosPedidos["custos"],
+    @Inject(REPOSITORIO_PEDIDOS) repo: ServicosPedidos["repo"],
+    @Inject(CONSULTA_OBRAS_PLANEJAMENTO) obras: ServicosPedidos["obras"],
+    @Inject(CATALOGO_COMPRAS) catalogo: ServicosPedidos["catalogo"],
+    @Inject(REGISTRO_CUSTOS) custos: ServicosPedidos["custos"],
+    @Inject(ENTRADA_RECEBIMENTO_COMPRAS) private readonly estoque: EntradaRecebimentoCompras,
   ) {
     this.s = { repo, obras, catalogo, custos };
   }
   @Get()
-  async listar(
-    @Param("obra")
-    obra: string,
-    @UsuarioAtual()
-    u: UsuarioAutenticado,
-  ) {
+  async listar(@Param("obra") obra: string, @UsuarioAtual() u: UsuarioAutenticado) {
     return this.s.repo.transacionar(async () => {
       const c = await (this.s.obras.consultarContextoCompras?.(obra, u, true) ??
         this.s.obras.consultarContexto(obra, u, true));
@@ -83,26 +80,30 @@ export class PedidosController {
   }
   @Post()
   async emitir(
-    @Param("obra")
-    obra: string,
-    @UsuarioAtual()
-    u: UsuarioAutenticado,
-    @Body()
-    entrada: unknown,
+    @Param("obra") obra: string,
+    @UsuarioAtual() u: UsuarioAutenticado,
+    @Body() entrada: unknown,
   ) {
     return responderPedido(await emitirPedido(this.s, u, obra, entrada));
   }
   @Post(":id/aprovacao")
   async aprovar(
-    @Param("obra")
-    obra: string,
-    @Param("id", ParseUUIDPipe)
-    id: string,
-    @UsuarioAtual()
-    u: UsuarioAutenticado,
-    @Body()
-    entrada: unknown,
+    @Param("obra") obra: string,
+    @Param("id", ParseUUIDPipe) id: string,
+    @UsuarioAtual() u: UsuarioAutenticado,
+    @Body() entrada: unknown,
   ) {
     return responderPedido(await aprovarPedido(this.s, u, obra, id, entrada));
+  }
+  @Post(":id/recebimentos")
+  async receber(
+    @Param("obra") obra: string,
+    @Param("id", ParseUUIDPipe) id: string,
+    @UsuarioAtual() u: UsuarioAutenticado,
+    @Body() entrada: unknown,
+  ) {
+    return responderPedido(
+      await registrarRecebimento({ ...this.s, estoque: this.estoque }, u, obra, id, entrada),
+    );
   }
 }
