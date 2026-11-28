@@ -107,7 +107,7 @@ const camposEndereco = {
 export const esquemaCadastroObra = camposObra
   .extend({
     ...camposEndereco,
-    proprietarioId: z.uuid("Identificador do proprietário inválido"),
+    proprietarioId: z.uuid("Busque o proprietário pelo documento"),
   })
   .refine(datasEmOrdem, mensagemDatas);
 export type DadosCadastroObra = z.infer<typeof esquemaCadastroObra>;
