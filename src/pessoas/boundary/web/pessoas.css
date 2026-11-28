@@ -1,0 +1,44 @@
+.pes-pagina {
+  max-width: 64rem;
+  margin: 1.5rem auto;
+  padding: 0 1rem;
+  font-family: system-ui, sans-serif;
+  color: #172b3a;
+}
+.pes-pagina fieldset {
+  min-width: 0;
+  border: 1px solid #627989;
+  margin: 1rem 0;
+  padding: 1rem;
+}
+.pes-pagina label {
+  display: block;
+  margin-top: 0.75rem;
+}
+.pes-pagina input:not([type="checkbox"]),
+.pes-pagina select {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 38rem;
+  padding: 0.65rem;
+  font: inherit;
+}
+.pes-pagina button {
+  padding: 0.65rem;
+  margin: 0.5rem 0.5rem 0.5rem 0;
+  min-height: 44px;
+  font: inherit;
+  cursor: pointer;
+}
+.pes-pagina li {
+  overflow-wrap: anywhere;
+  margin: 0.5rem 0;
+}
+.pes-pagina [role="alert"] {
+  color: #9e1620;
+}
+.pes-pagina :focus-visible {
+  outline: 3px solid #125fa4;
+  outline-offset: 3px;
+}
