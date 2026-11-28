@@ -1,3 +1,4 @@
+import { movimentarItem } from "../../control/movimentar-item.ts";
 import { REGISTRO_CUSTOS } from "../../control/contratos-agenda.ts";
 import {
   BadRequestException,
@@ -10,6 +11,7 @@ import {
   InternalServerErrorException,
   Param,
   Post,
+  ParseUUIDPipe,
   Query,
 } from "@nestjs/common";
 import { z } from "zod";
@@ -103,5 +105,18 @@ export class AgendaItensController {
     d: unknown,
   ) {
     return responder(await registrarAgendaItem(this.s, u, obra, "Alocação", d));
+  }
+  @Post(":id/retirada")
+  async retirar(
+    @Param("obra")
+    obra: string,
+    @Param("id", ParseUUIDPipe)
+    id: string,
+    @UsuarioAtual()
+    u: UsuarioAutenticado,
+    @Body()
+    d: unknown,
+  ) {
+    return responder(await movimentarItem(this.s, u, obra, id, "Retirada", d));
   }
 }
