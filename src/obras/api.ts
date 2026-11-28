@@ -19,3 +19,6 @@ export type {
 } from "./control/contexto-planejamento.ts";
 
 export { situacaoEncerrada } from "./entity/situacao-obra.ts";
+
+// Diretório de usuários (Keycloak), para a consulta de identidade em servidor/identidade.module.ts.
+export { DIRETORIO_USUARIOS, type DiretorioUsuarios } from "./control/diretorio-usuarios.ts";

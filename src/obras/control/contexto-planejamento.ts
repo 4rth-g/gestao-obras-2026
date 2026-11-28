@@ -26,6 +26,19 @@ export interface ConsultaObrasPlanejamento {
     bloquear: boolean,
   ): Promise<ContextoObraPlanejamento | undefined>;
   listarContextos(usuario: UsuarioAutenticado): Promise<readonly ContextoObraPlanejamento[]>;
+  /**
+   * Só leitura, para Compras e Ferramentas: nas tabelas de permissões da ERS, o perfil Gestor
+   * consulta pedidos, itens e agenda de qualquer obra, mesmo sem vínculo. Sem vínculo, o
+   * contexto vem sem papéis, e o módulo consumidor recusa as operações de escrita.
+   */
+  consultarContextoCompras?(
+    codigo: string,
+    usuario: UsuarioAutenticado,
+    bloquear: boolean,
+  ): Promise<ContextoObraPlanejamento | undefined>;
+  listarContextosCompras?(
+    usuario: UsuarioAutenticado,
+  ): Promise<readonly ContextoObraPlanejamento[]>;
 }
 
 export const CONSULTA_OBRAS_PLANEJAMENTO = Symbol("ConsultaObrasPlanejamento");

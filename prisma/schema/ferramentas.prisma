@@ -1,0 +1,113 @@
+
+enum TipoItem {
+  ferramenta
+  equipamento
+}
+
+enum OrigemItem {
+  proprio
+  locado
+}
+
+model ItemMaquinario {
+ itemPedido ItemPedido? @relation(fields: [itemPedidoId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "item_maquinario_pedido_real")
+  agenda AgendaItemMaquinario[]
+  historico HistoricoItemMaquinario[]
+  id String @id @default(uuid()) @db.Uuid
+
+  codigo String @unique @db.Text
+
+  descricao String @db.VarChar(100)
+
+  categoria String @db.Text
+
+  tipo TipoItem
+
+  origem OrigemItem
+
+
+identificacao String? @unique @db.VarChar(80)
+
+
+  diaria Decimal? @db.Decimal(18, 2)
+
+  ativo Boolean @default(true)
+
+  itemPedidoId String? @map("item_pedido_id") @db.Uuid
+
+  qualificacoesExigidas QualificacaoExigidaItem[]
+
+  @@map("item_maquinario")
+}
+
+// UC-FER-01 / RF-FER-02 — Qualificações exigidas.
+model QualificacaoExigidaItem {
+  itemId         String @map("item_id") @db.Uuid
+  qualificacaoId String @map("qualificacao_id") @db.VarChar(100)
+
+  item ItemMaquinario @relation(fields: [itemId], references: [id], onDelete: Restrict)
+
+  @@id([itemId, qualificacaoId])
+  @@map("qualificacao_exigida_item")
+}
+
+// Calendário único protege conflitos entre Reserva e Alocação do mesmo item.
+// O tipo preserva os conceitos da P2; a substituição mantém a reserva original.
+model AgendaItemMaquinario {
+ reservaSubstituida AgendaItemMaquinario? @relation("SubstituicaoReserva",fields:[reservaSubstituidaId],references:[id],onDelete:Restrict)
+ alocacaoSubstituta AgendaItemMaquinario? @relation("SubstituicaoReserva")
+ naturezaBloqueio String? @map("natureza_bloqueio") @db.VarChar(20)
+ encerradoEm DateTime? @map("encerrado_em") @db.Timestamptz
+ diasCobrados Int? @map("dias_cobrados")
+ comandos ComandoMovimentoItem[]
+ id String @id @default(uuid()) @db.Uuid
+ codigo String @unique @db.VarChar(30)
+ itemId String @map("item_id") @db.Uuid
+ obraCodigo String? @map("obra_codigo") @db.VarChar(20)
+ atividadeId String? @map("atividade_id") @db.Uuid
+ operadorId String? @map("operador_id") @db.Uuid
+ tipo String @db.VarChar(20)
+ situacao String @default("Ativa") @db.VarChar(20)
+ inicio DateTime @db.Date
+ fim DateTime @db.Date
+ diariaSnapshot Decimal? @map("diaria_snapshot") @db.Decimal(18,2)
+ origemItem String @map("origem_item") @db.VarChar(10)
+ reservaSubstituidaId String? @unique @map("reserva_substituida_id") @db.Uuid
+ chaveComando String @unique @map("chave_comando") @db.Uuid
+ impressao String @db.Char(64)
+ autorId String @map("autor_id") @db.Uuid
+ versao Int @default(1)
+ motivo String? @db.VarChar(500)
+ retiradaEm DateTime? @map("retirada_em") @db.Timestamptz
+ devolvidaEm DateTime? @map("devolvida_em") @db.Timestamptz
+ item ItemMaquinario @relation(fields:[itemId],references:[id],onDelete:Restrict)
+ atividade Atividade? @relation(fields:[obraCodigo,atividadeId],references:[obraCodigo,id],onDelete:Restrict)
+ operador Pessoa? @relation(fields:[operadorId],references:[id],onDelete:Restrict)
+ historico HistoricoItemMaquinario[]
+ @@index([obraCodigo,inicio])
+ @@index([itemId,inicio,fim])
+ @@map("agenda_item_maquinario")
+}
+model HistoricoItemMaquinario {
+ id String @id @default(uuid()) @db.Uuid
+ itemId String @map("item_id") @db.Uuid
+ agendaId String @map("agenda_id") @db.Uuid
+ operacao String @db.VarChar(40)
+ autorId String @map("autor_id") @db.Uuid
+ instante DateTime @default(now()) @db.Timestamptz
+ item ItemMaquinario @relation(fields:[itemId],references:[id],onDelete:Restrict)
+ agenda AgendaItemMaquinario @relation(fields:[agendaId],references:[id],onDelete:Restrict)
+ @@index([itemId,instante])
+ @@map("historico_item_maquinario")
+}
+
+model ComandoMovimentoItem {
+ chave String @id @db.Uuid
+ agendaId String @map("agenda_id") @db.Uuid
+ operacao String @db.VarChar(30)
+ autorId String @map("autor_id") @db.Uuid
+ impressao String @db.Char(64)
+ criadoEm DateTime @default(now()) @map("criado_em") @db.Timestamptz
+ agenda AgendaItemMaquinario @relation(fields:[agendaId],references:[id],onDelete:Restrict)
+ @@map("comando_movimento_item")
+}

@@ -28,11 +28,12 @@ export class PrismaService implements OnModuleDestroy {
       throw new Error("Integração exige uma transação de origem ativa.");
   }
 
-  async transacionar<T>(operacao: () => Promise<T>): Promise<T> {
+  async transacionar<T>(operacao: () => Promise<T>, timeoutMs = 5000): Promise<T> {
     if (this.transacao.getStore()) return operacao();
     return this.cliente.$transaction((tx) => this.transacao.run(tx, operacao), {
       // O protocolo de bloqueio por Obra depende de reler o estado após adquirir o lock.
       isolationLevel: "ReadCommitted",
+      timeout: timeoutMs,
     });
   }
 

@@ -12,9 +12,14 @@ const eventoImpedimento = z
   .strictObject({
     ...comum,
     tipo: z.enum(["OcorrenciaPrazo", "MedicaoReprovada"]),
+    atividadeId: z.uuid().optional(),
+    etapaId: z.uuid().optional(),
     descricao: z.string().trim().min(1),
     ...periodo,
   })
+  .refine(
+    (e) => !(e.atividadeId && e.etapaId) && (e.tipo !== "MedicaoReprovada" || !!e.atividadeId),
+  )
   .refine((e) => e.inicio <= e.termino, {
     path: ["termino"],
     message: "Término anterior ao início.",

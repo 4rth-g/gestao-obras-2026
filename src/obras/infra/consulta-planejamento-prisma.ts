@@ -58,6 +58,7 @@ export class ConsultaPlanejamentoPrisma implements ConsultaObrasPlanejamento {
     },
     usuario: UsuarioAutenticado,
     ativo: boolean,
+    leituraPorPerfilGestor = false,
   ): ContextoObraPlanejamento | undefined {
     if (!usuario.id) return undefined;
     if (!(SITUACOES_OBRA as readonly string[]).includes(obra.situacao))
@@ -65,7 +66,7 @@ export class ConsultaPlanejamentoPrisma implements ConsultaObrasPlanejamento {
     if (obra.vinculos.some((v) => !papelObraValido(v.papel)))
       throw new Error("Papel de Obra desconhecido.");
     const administrador = usuario.perfis.includes("administrador");
-    if (!administrador && obra.vinculos.length === 0) return undefined;
+    if (!administrador && obra.vinculos.length === 0 && !leituraPorPerfilGestor) return undefined;
     return {
       codigo: obra.codigo,
       nome: obra.nome,
@@ -80,6 +81,40 @@ export class ConsultaPlanejamentoPrisma implements ConsultaObrasPlanejamento {
       },
       papeis: obra.vinculos.map((v) => v.papel as PapelObra),
     };
+  }
+
+  /** Consulta de leitura do perfil Gestor sem vínculo (Compras e Ferramentas); ver a interface. */
+  async consultarContextoCompras(
+    codigo: string,
+    usuario: UsuarioAutenticado,
+    bloquear: boolean,
+  ): Promise<ContextoObraPlanejamento | undefined> {
+    if (!usuario.perfis.includes("gestor"))
+      return this.consultarContexto(codigo, usuario, bloquear);
+    const banco = this.prisma.executor;
+    if (bloquear)
+      await banco.$queryRaw`SELECT codigo FROM obra WHERE codigo = ${codigo} FOR UPDATE`;
+    const obra = await banco.obra.findUnique({
+      where: { codigo },
+      include: { vinculos: { where: { usuarioId: usuario.id, revogadoEm: null } } },
+    });
+    return obra
+      ? this.montarContexto(obra, usuario, await this.contaAtiva(usuario), true)
+      : undefined;
+  }
+
+  async listarContextosCompras(
+    usuario: UsuarioAutenticado,
+  ): Promise<readonly ContextoObraPlanejamento[]> {
+    if (!usuario.perfis.includes("gestor")) return this.listarContextos(usuario);
+    const obras = await this.prisma.executor.obra.findMany({
+      orderBy: { codigo: "asc" },
+      include: { vinculos: { where: { usuarioId: usuario.id, revogadoEm: null } } },
+    });
+    const ativo = await this.contaAtiva(usuario);
+    return obras
+      .map((obra) => this.montarContexto(obra, usuario, ativo, true))
+      .filter((contexto): contexto is ContextoObraPlanejamento => contexto !== undefined);
   }
 
   async listarResponsaveis(codigo: string, bloquear: boolean) {

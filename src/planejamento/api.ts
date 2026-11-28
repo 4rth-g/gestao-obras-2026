@@ -44,3 +44,5 @@ export type {
   ImpedimentoRecurso,
   OrigemRecursos,
 } from "./entity/esquema-integracao.ts";
+
+export { somarDiasUteis } from "./entity/calendario.ts";

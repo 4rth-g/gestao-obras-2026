@@ -121,3 +121,29 @@ it("RF-OBR-35: conta desativada ou diretório fora do ar chegam aos outros módu
     expect(contexto?.usuario.ativo).toBe(false);
   }
 });
+
+it("perfil Gestor sem vínculo consulta para Compras e Ferramentas, mas sem papéis na obra", async () => {
+  const t = ambiente([obra("OBR-1"), obra("OBR-2", ["Cliente"])]);
+  const gestor = { ...usuario, perfis: ["gestor" as const] };
+  const lista = await t.fonte.listarContextosCompras(gestor);
+  expect(lista.map((contexto) => [contexto.codigo, contexto.papeis])).toEqual([
+    ["OBR-1", []],
+    ["OBR-2", ["Cliente"]],
+  ]);
+  expect(t.consultas[0]).toMatchObject({ orderBy: { codigo: "asc" } });
+  expect(await t.fonte.consultarContextoCompras("OBR-1", gestor, true)).toMatchObject({
+    papeis: [],
+    usuario: { gestor: true, ativo: true },
+  });
+  expect(t.locks()).toBe(1);
+  // A consulta genérica continua exigindo vínculo.
+  expect(await t.fonte.consultarContexto("OBR-1", gestor, false)).toBeUndefined();
+});
+it("sem perfil Gestor, a consulta de Compras é a mesma consulta genérica", async () => {
+  const t = ambiente([obra("visivel", ["Integrante da equipe"]), obra("sem-vinculo")]);
+  const lista = await t.fonte.listarContextosCompras(usuario);
+  expect(lista.map((contexto) => contexto.codigo)).toEqual(["visivel"]);
+  expect(t.consultas[0]).toMatchObject({
+    where: { vinculos: { some: { usuarioId: usuario.id, revogadoEm: null } } },
+  });
+});

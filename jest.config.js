@@ -4,10 +4,10 @@
 export default {
   testMatch: ["<rootDir>/src/**/*.test.{ts,tsx}"],
   testEnvironment: "node",
+  moduleNameMapper: { "\\.css$": "<rootDir>/testes/estilo-vazio.ts" },
   extensionsToTreatAsEsm: [".ts", ".tsx"],
   transform: {
     "^.+\\.tsx?$": ["ts-jest", { useESM: true, tsconfig: "tsconfig.jest.json" }],
   },
   setupFilesAfterEnv: ["<rootDir>/src/web/configurarTestes.ts"],
-  moduleNameMapper: { "\\.css$": "<rootDir>/testes/estilo-vazio.ts" },
 };

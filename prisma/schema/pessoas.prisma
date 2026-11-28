@@ -1,0 +1,103 @@
+model Funcao {
+  id String @id @default(uuid()) @db.Uuid
+  nome String @db.VarChar(100)
+  ativo Boolean @default(true)
+  versao Int @default(1)
+  pessoas Pessoa[]
+  @@map("funcao")
+}
+model Pessoa {
+  operacoesMaquinario AgendaItemMaquinario[]
+  id String @id @default(uuid()) @db.Uuid
+  funcaoId String @map("funcao_id") @db.Uuid
+  diaria Decimal @db.Decimal(18, 2)
+  ativo Boolean @default(true)
+  versao Int @default(1)
+  funcao Funcao @relation(fields: [funcaoId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "pessoa_funcao_id_fkey")
+  identidade PessoaIdentidade?
+  qualificacoes Qualificacao[]
+  lideranca Equipe[]
+  alocacoes AlocacaoPessoa[]
+  participacoes MembroEquipe[]
+  @@map("pessoa")
+}
+model PessoaIdentidade {
+  pessoaId String @id @map("pessoa_id") @db.Uuid
+  nome String? @db.VarChar(150)
+  cpf String? @unique @db.Char(11)
+  anonimizadoEm DateTime? @map("anonimizado_em") @db.Timestamptz
+  pessoa Pessoa @relation(fields: [pessoaId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "pessoa_identidade_pessoa_id_fkey")
+  @@map("pessoa_identidade")
+}
+model Qualificacao {
+  id String @id @default(uuid()) @db.Uuid
+  pessoaId String @map("pessoa_id") @db.Uuid
+  tipo String @db.VarChar(100)
+  validade DateTime? @db.Date
+  pessoa Pessoa @relation(fields: [pessoaId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "qualificacao_pessoa_id_fkey")
+  @@unique([pessoaId, tipo])
+  @@map("qualificacao")
+}
+model Equipe {
+  id String @id @default(uuid()) @db.Uuid
+  nome String @db.VarChar(100)
+  liderId String @map("lider_id") @db.Uuid
+  ativo Boolean @default(true)
+  versao Int @default(1)
+  lider Pessoa @relation(fields: [liderId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "equipe_lider_id_fkey")
+  alocacoes AlocacaoPessoa[]
+  membros MembroEquipe[]
+  @@map("equipe")
+}
+model MembroEquipe {
+  id String @id @default(uuid()) @db.Uuid
+  equipeId String @map("equipe_id") @db.Uuid
+  pessoaId String @map("pessoa_id") @db.Uuid
+  inicio DateTime @default(now()) @db.Timestamptz
+  fim DateTime? @db.Timestamptz
+  equipe Equipe @relation(fields: [equipeId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "membro_equipe_equipe_id_fkey")
+  pessoa Pessoa @relation(fields: [pessoaId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "membro_equipe_pessoa_id_fkey")
+  @@index([equipeId, pessoaId])
+  @@map("membro_equipe")
+}
+
+model AlocacaoPessoa {
+ id String @id @default(uuid()) @db.Uuid
+ codigo String @unique
+ obraCodigo String @map("obra_codigo") @db.VarChar(20)
+ atividadeId String @map("atividade_id") @db.Uuid
+ pessoaId String @map("pessoa_id") @db.Uuid
+ equipeId String? @map("equipe_id") @db.Uuid
+ loteEquipe String? @map("lote_equipe") @db.Uuid
+ inicio DateTime @db.Date
+ fim DateTime @db.Date
+ diariaSnapshot Decimal @map("diaria_snapshot") @db.Decimal(18,2)
+ concluidaEm DateTime? @map("concluida_em") @db.Timestamptz
+ chaveComando String @map("chave_comando") @db.Uuid
+ impressao String @db.Char(64)
+ autorId String @map("autor_id") @db.Uuid
+ pessoa Pessoa @relation(fields: [pessoaId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "alocacao_pessoa_pessoa_id_fkey")
+ equipe Equipe? @relation(fields: [equipeId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "alocacao_pessoa_equipe_id_fkey")
+ atividade Atividade @relation(fields: [obraCodigo,atividadeId], references: [obraCodigo,id], onDelete: Restrict, onUpdate: NoAction, map: "alocacao_pessoa_obra_codigo_atividade_id_fkey")
+ @@unique([chaveComando,pessoaId])
+ @@index([obraCodigo,atividadeId])
+ @@map("alocacao_pessoa")
+}
+
+model SolicitacaoRealocacao {
+ ocorrencia Ocorrencia @relation(fields: [obraCodigo,atividadeId,ocorrenciaId], references: [obraCodigo,atividadeId,id], onDelete: NoAction, onUpdate: NoAction, map: "solicitacao_realocacao_origem_fkey")
+ id String @id @default(uuid()) @db.Uuid
+ obraCodigo String @map("obra_codigo") @db.VarChar(20)
+ atividadeId String @map("atividade_id") @db.Uuid
+ ocorrenciaId String @unique @map("ocorrencia_id") @db.Uuid
+ chaveOrigem String @unique @map("chave_origem") @db.VarChar(160)
+ motivo String @db.VarChar(2000)
+ impressao String @db.Char(64)
+ recebidaEm DateTime @default(now()) @map("recebida_em") @db.Timestamptz
+ situacao String @default("Pendente") @db.VarChar(20)
+ atendidaPor String? @map("atendida_por") @db.Uuid
+ atendidaEm DateTime? @map("atendida_em") @db.Timestamptz
+ atividade Atividade @relation(fields: [obraCodigo,atividadeId], references: [obraCodigo,id], onDelete: Restrict, onUpdate: NoAction, map: "solicitacao_realocacao_obra_codigo_atividade_id_fkey")
+ @@index([obraCodigo,situacao])
+ @@map("solicitacao_realocacao")
+}
