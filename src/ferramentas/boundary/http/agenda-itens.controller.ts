@@ -93,4 +93,15 @@ export class AgendaItensController {
   ) {
     return responder(await registrarAgendaItem(this.s, u, obra, "Reserva", d));
   }
+  @Post("alocacoes")
+  async alocar(
+    @Param("obra")
+    obra: string,
+    @UsuarioAtual()
+    u: UsuarioAutenticado,
+    @Body()
+    d: unknown,
+  ) {
+    return responder(await registrarAgendaItem(this.s, u, obra, "Alocação", d));
+  }
 }
