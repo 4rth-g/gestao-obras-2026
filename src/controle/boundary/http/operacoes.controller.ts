@@ -37,11 +37,7 @@ import {
   obterEvidenciaResiduo,
   type ServicosOperacionais,
 } from "../../control/operacoes.ts";
-function responder<
-  T extends {
-    tipo: string;
-  },
->(r: T) {
+function responder<T extends { tipo: string }>(r: T) {
   if (r.tipo === "Sucesso") return r;
   if (r.tipo === "SemPermissao") throw new ForbiddenException(r);
   if (r.tipo.startsWith("Falha")) throw new InternalServerErrorException(r);
@@ -52,26 +48,16 @@ function responder<
 export class OperacoesController {
   private readonly s: ServicosOperacionais;
   constructor(
-    @Inject(REPOSITORIO_OPERACIONAL)
-    repo: ServicosOperacionais["repo"],
-    @Inject(REPOSITORIO_MEDICOES)
-    medicoes: ServicosOperacionais["medicoes"],
-    @Inject(REPOSITORIO_OCORRENCIAS)
-    ocorrencias: ServicosOperacionais["ocorrencias"],
-    @Inject(CONSULTA_OBRAS_PLANEJAMENTO)
-    obras: ServicosOperacionais["obras"],
-    @Inject(CONSULTA_PLANEJAMENTO)
-    plano: ServicosOperacionais["plano"],
-    @Inject(REGISTRO_REFERENCIAS_ETAPA)
-    referencias: ServicosOperacionais["referencias"],
-    @Inject(RECEBIMENTO_CONTROLE_PLANEJAMENTO)
-    planejamento: ServicosOperacionais["planejamento"],
-    @Inject(CUSTOS_MEDICAO)
-    custos: ServicosOperacionais["custos"],
-    @Inject(CONSULTA_TRANSPORTADORES)
-    transportadores: ServicosOperacionais["transportadores"],
-    @Inject(ARQUIVOS_EVIDENCIA)
-    arquivos: ServicosOperacionais["arquivos"],
+    @Inject(REPOSITORIO_OPERACIONAL) repo: ServicosOperacionais["repo"],
+    @Inject(REPOSITORIO_MEDICOES) medicoes: ServicosOperacionais["medicoes"],
+    @Inject(REPOSITORIO_OCORRENCIAS) ocorrencias: ServicosOperacionais["ocorrencias"],
+    @Inject(CONSULTA_OBRAS_PLANEJAMENTO) obras: ServicosOperacionais["obras"],
+    @Inject(CONSULTA_PLANEJAMENTO) plano: ServicosOperacionais["plano"],
+    @Inject(REGISTRO_REFERENCIAS_ETAPA) referencias: ServicosOperacionais["referencias"],
+    @Inject(RECEBIMENTO_CONTROLE_PLANEJAMENTO) planejamento: ServicosOperacionais["planejamento"],
+    @Inject(CUSTOS_MEDICAO) custos: ServicosOperacionais["custos"],
+    @Inject(CONSULTA_TRANSPORTADORES) transportadores: ServicosOperacionais["transportadores"],
+    @Inject(ARQUIVOS_EVIDENCIA) arquivos: ServicosOperacionais["arquivos"],
   ) {
     this.s = {
       repo,
@@ -86,57 +72,38 @@ export class OperacoesController {
       arquivos,
     };
   }
-  @Get("transportadores")
-  async transportadores(
-    @Param("obra")
-    obra: string,
-    @UsuarioAtual()
-    u: UsuarioAutenticado,
+  @Get() async painel(@Param("obra") obra: string, @UsuarioAtual() u: UsuarioAutenticado) {
+    return responder(await consultarPainel(this.s, u, obra));
+  }
+  @Get("transportadores") async transportadores(
+    @Param("obra") obra: string,
+    @UsuarioAtual() u: UsuarioAutenticado,
   ) {
     const p = await consultarPainel(this.s, u, obra);
     if (p.tipo !== "Sucesso" || p.resumido || !p.podeRegistrar) throw new ForbiddenException();
     return this.s.transportadores.listar();
   }
-  @Post("medicoes/:id/decisao")
-  async decidir(
-    @Param("obra")
-    obra: string,
-    @Param("id", ParseUUIDPipe)
-    id: string,
-    @UsuarioAtual()
-    u: UsuarioAutenticado,
-    @Body()
-    d: unknown,
+  @Post("medicoes/:id/decisao") async decidir(
+    @Param("obra") obra: string,
+    @Param("id", ParseUUIDPipe) id: string,
+    @UsuarioAtual() u: UsuarioAutenticado,
+    @Body() d: unknown,
   ) {
     return responder(await decidirMedicao(this.s, u, obra, id, d));
   }
-  @Post("medicoes/:id/complementacao")
-  async complementar(
-    @Param("obra")
-    obra: string,
-    @Param("id", ParseUUIDPipe)
-    id: string,
-    @UsuarioAtual()
-    u: UsuarioAutenticado,
-    @Body()
-    d: unknown,
+  @Post("medicoes/:id/complementacao") async complementar(
+    @Param("obra") obra: string,
+    @Param("id", ParseUUIDPipe) id: string,
+    @UsuarioAtual() u: UsuarioAutenticado,
+    @Body() d: unknown,
   ) {
     return responder(await complementarMedicao(this.s, u, obra, id, d));
   }
-  @Post("residuos")
-  @UseInterceptors(FileInterceptor("arquivo"))
-  async registrar(
-    @Param("obra")
-    obra: string,
-    @UsuarioAtual()
-    u: UsuarioAutenticado,
-    @Body("dados")
-    dados: string,
-    @UploadedFile()
-    a?: {
-      buffer: Buffer;
-      mimetype: string;
-    },
+  @Post("residuos") @UseInterceptors(FileInterceptor("arquivo")) async registrar(
+    @Param("obra") obra: string,
+    @UsuarioAtual() u: UsuarioAutenticado,
+    @Body("dados") dados: string,
+    @UploadedFile() a?: { buffer: Buffer; mimetype: string },
   ) {
     let d: unknown;
     try {
@@ -154,49 +121,30 @@ export class OperacoesController {
       ),
     );
   }
-  @Post("residuos/:id/situacao")
-  async situacao(
-    @Param("obra")
-    obra: string,
-    @Param("id", ParseUUIDPipe)
-    id: string,
-    @UsuarioAtual()
-    u: UsuarioAutenticado,
-    @Body()
-    d: unknown,
+  @Post("residuos/:id/situacao") async situacao(
+    @Param("obra") obra: string,
+    @Param("id", ParseUUIDPipe) id: string,
+    @UsuarioAtual() u: UsuarioAutenticado,
+    @Body() d: unknown,
   ) {
     return responder(await mudarResiduo(this.s, u, obra, id, d));
   }
-  @Post("residuos/:id/evidencias")
-  @UseInterceptors(FileInterceptor("arquivo"))
-  async anexar(
-    @Param("obra")
-    obra: string,
-    @Param("id", ParseUUIDPipe)
-    id: string,
-    @UsuarioAtual()
-    u: UsuarioAutenticado,
-    @Body("chaveComando")
-    chave: string,
-    @UploadedFile()
-    a?: {
-      buffer: Buffer;
-      mimetype: string;
-    },
+  @Post("residuos/:id/evidencias") @UseInterceptors(FileInterceptor("arquivo")) async anexar(
+    @Param("obra") obra: string,
+    @Param("id", ParseUUIDPipe) id: string,
+    @UsuarioAtual() u: UsuarioAutenticado,
+    @Body("chaveComando") chave: string,
+    @UploadedFile() a?: { buffer: Buffer; mimetype: string },
   ) {
     if (!a) throw new BadRequestException();
     return responder(
       await anexarResiduo(this.s, u, obra, id, chave, { bytes: a.buffer, mime: a.mimetype }),
     );
   }
-  @Get("evidencias/:id")
-  async obter(
-    @Param("obra")
-    obra: string,
-    @Param("id", ParseUUIDPipe)
-    id: string,
-    @UsuarioAtual()
-    u: UsuarioAutenticado,
+  @Get("evidencias/:id") async obter(
+    @Param("obra") obra: string,
+    @Param("id", ParseUUIDPipe) id: string,
+    @UsuarioAtual() u: UsuarioAutenticado,
   ) {
     const e = await obterEvidenciaResiduo(this.s, u, obra, id);
     if (!e) throw new NotFoundException();
