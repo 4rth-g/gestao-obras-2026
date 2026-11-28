@@ -97,8 +97,11 @@ test("Porta interna: aplica efeitos, devolve resultado anterior e exibe impedime
     painel.getByText("Medição reprovada por execução incompleta", { exact: true }),
   ).toBeVisible();
   await expect(painel.getByRole("status").filter({ hasText: "Consulta indisponível" })).toHaveCount(
-    3,
+    0,
   );
+  await expect(
+    painel.getByText("Nenhum impedimento informado pela fonte nesta consulta.", { exact: true }),
+  ).toHaveCount(3);
   const b = bancoManutencao();
   await b.connect();
   try {

@@ -3,9 +3,11 @@ import { randomUUID } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
 import { prepararManutencao, bancoManutencao } from "./apoio-manutencao.ts";
 const raiz = "http://127.0.0.1:3000/api/planejamento/obras";
-async function abrir(page: Page, obra: string) {
+async function abrir(page: Page, obra: string, atividade: string) {
   await page.getByRole("link", { name: "Execução", exact: true }).click();
   await page.getByLabel("Obra da execução", { exact: true }).selectOption(obra);
+  // A troca de Obra recria o painel e sua visualização inicial é Lista.
+  await expect(page.locator(`#execucao-${atividade}`)).toBeVisible();
   await page.getByRole("button", { name: "Barras", exact: true }).click();
   await expect(
     page.getByRole("region", { name: "Cronograma em barras", exact: true }),
@@ -43,7 +45,7 @@ test("T-PEX-4: planejado, real e Marco em barras seguem os filtros sem alterar d
       })
     ).status(),
   ).toBe(201);
-  await abrir(page, f.obra);
+  await abrir(page, f.obra, f.atividade);
   const painel = page.getByRole("region", { name: "Cronograma em barras", exact: true });
   const primeira = painel.locator(`#barra-${f.atividade}`);
   await expect(primeira).toContainText("Planejado: 2027-01-04 a 2027-01-08");
@@ -81,7 +83,7 @@ test("T-PEX-4: planejado, real e Marco em barras seguem os filtros sem alterar d
 });
 test("Barras preservam formulário aberto e refletem conclusão gravada", async ({ page }) => {
   const f = await prepararManutencao(page);
-  await abrir(page, f.obra);
+  await abrir(page, f.obra, f.atividade);
   await page
     .locator(`#barra-${f.atividade}`)
     .getByRole("button", { name: "Atualizar progresso", exact: true })
@@ -124,8 +126,11 @@ test("Barras têm alternativa textual, teclado e leitura de cancelados em tela p
   await page.setViewportSize({ width: 375, height: 812 });
   await page.getByRole("link", { name: "Execução", exact: true }).click();
   await page.getByLabel("Obra da execução", { exact: true }).selectOption(f.obra);
+  // A troca de Obra recria ExecucaoPlano; espere o painel da fixture antes de focar.
+  await expect(page.locator(`#execucao-${f.atividade}`)).toContainText("Cancelada");
   const botao = page.getByRole("button", { name: "Barras", exact: true });
   await botao.focus();
+  await expect(botao).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(botao).toHaveAttribute("aria-pressed", "true");
   const painel = page.getByRole("region", { name: "Cronograma em barras", exact: true });

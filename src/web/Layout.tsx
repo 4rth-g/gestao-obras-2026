@@ -13,7 +13,21 @@ const TELAS = [
   { rota: "/execucao", rotulo: "Execução" },
   { rota: "/historico", rotulo: "Histórico" },
   { rota: "/orcamento", rotulo: "Orçamento" },
+  { rota: "/panorama-financeiro", rotulo: "Panorama financeiro" },
+  { rota: "/estornos", rotulo: "Livro-razão e estornos" },
   { rota: "/materiais", rotulo: "Materiais" },
+  { rota: "/inventario", rotulo: "Estoque e inventário" },
+  { rota: "/catalogo-materiais", rotulo: "Catálogo de materiais" },
+  { rota: "/reservas-material", rotulo: "Reservas de materiais" },
+  { rota: "/fornecedores", rotulo: "Fornecedores" },
+  { rota: "/pedidos", rotulo: "Pedidos" },
+  { rota: "/ferramentas", rotulo: "Ferramentas e Maquinário" },
+  { rota: "/agenda-maquinario", rotulo: "Agenda de maquinário" },
+  { rota: "/pessoas", rotulo: "Pessoas e Equipes" },
+  { rota: "/alocacoes", rotulo: "Alocações" },
+  { rota: "/controle", rotulo: "Controle" },
+  { rota: "/medicoes", rotulo: "Medições" },
+  { rota: "/ocorrencias", rotulo: "Ocorrências" },
 ];
 
 /** Casca das telas: exige login (Keycloak) antes de mostrar qualquer módulo. */
