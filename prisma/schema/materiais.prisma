@@ -1,6 +1,13 @@
 // Módulo Materiais e Estoque — mapeamento objeto-relacional.
 
 model Material {
+ lotes LoteMaterial[]
+ pendenciasValoracao PendenciaValoracaoMaterial[]
+ ajustesInventario AjusteInventario[]
+ entregasSaida EntregaSaidaMaterial[]
+  versao Int @default(1)
+  historicoCatalogo HistoricoCatalogoMaterial[]
+  itensPedido ItemPedido[]
   id                   String             @id @default(uuid()) @db.Uuid
   codigoInterno        String             @unique @map("codigo_interno") @db.VarChar(30)
   descricaoPadronizada String             @map("descricao_padronizada") @db.VarChar(100)
@@ -18,6 +25,10 @@ model Material {
 }
 
 model Deposito {
+ lotes LoteMaterial[]
+ ajustesInventario AjusteInventario[] @relation("AjusteDepositoDaObra")
+ ajustesInventarioPorId AjusteInventario[] @relation("AjusteDeposito")
+  pedidos Pedido[]
   id                   String             @id @default(uuid()) @db.Uuid
   obraCodigo           String             @map("obra_codigo") @db.VarChar(20)
   nome                 String             @db.VarChar(100)
@@ -30,6 +41,7 @@ model Deposito {
   reservas             Reserva[]
 
   @@unique([obraCodigo, nome])
+  @@unique([obraCodigo, id])
   @@index([obraCodigo])
   @@map("deposito")
 }
@@ -48,6 +60,17 @@ model DepositoMaterial {
 }
 
 model Movimentacao {
+ lotesOriginados LoteMaterial[]
+ consumos ConsumoLote[]
+ apropriacoes ApropriacaoMaterial[]
+ registroApropriacao RegistroApropriacaoSaida?
+ custoAquisicaoId String? @map("custo_aquisicao_id") @db.Uuid
+ valorAquisicao Decimal? @map("valor_aquisicao") @db.Decimal(18,2)
+ custoAquisicao Custo? @relation(fields: [obraCodigo,custoAquisicaoId], references: [obraCodigo,id], onDelete: NoAction, onUpdate: NoAction, map: "movimento_aquisicao_custo")
+ pendenciaValoracao PendenciaValoracaoMaterial?
+ comandoSaida ComandoSaidaMaterial?
+ entregaSaida EntregaSaidaMaterial?
+  chaveOrigem String? @unique @map("chave_origem") @db.VarChar(120)
   id                    String    @id @default(uuid()) @db.Uuid
   obraCodigo            String    @map("obra_codigo") @db.VarChar(20)
   tipo                  String    @db.VarChar(20) // Entrada | Saida | Transferencia | Ajuste
@@ -65,10 +88,10 @@ model Movimentacao {
   observacao            String?   @db.VarChar(500)
   registradaEm          DateTime  @default(now()) @map("registrada_em") @db.Timestamptz
 
-  obra            Obra      @relation(fields: [obraCodigo], references: [codigo], onDelete: Restrict)
-  material        Material  @relation(fields: [materialId], references: [id], onDelete: Restrict)
-  depositoOrigem  Deposito  @relation("MovimentacaoOrigem", fields: [depositoOrigemId], references: [id], onDelete: Restrict)
-  depositoDestino Deposito? @relation("MovimentacaoDestino", fields: [depositoDestinoId], references: [id], onDelete: Restrict)
+  obra            Obra      @relation(fields: [obraCodigo], references: [codigo], onDelete: Restrict, onUpdate: Cascade, map: "movimentacao_material_obra_codigo_fkey")
+  material        Material  @relation(fields: [materialId], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "movimentacao_material_material_id_fkey")
+  depositoOrigem  Deposito  @relation("MovimentacaoOrigem", fields: [depositoOrigemId], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "movimentacao_material_deposito_origem_id_fkey")
+  depositoDestino Deposito? @relation("MovimentacaoDestino", fields: [depositoDestinoId], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "movimentacao_material_deposito_destino_id_fkey")
 
   @@index([obraCodigo, registradaEm])
   @@index([depositoOrigemId, materialId])
@@ -76,6 +99,11 @@ model Movimentacao {
 }
 
 model Reserva {
+  chaveComando String? @unique @map("chave_comando") @db.Uuid
+  impressao String? @db.Char(64)
+  versao Int @default(1)
+  historico HistoricoReservaMaterial[]
+  atividade Atividade @relation(fields: [obraCodigo,atividadeId], references: [obraCodigo,id], onDelete: Restrict, onUpdate: Cascade, map: "reserva_material_atividade_fkey")
   id                  String   @id @default(uuid()) @db.Uuid
   obraCodigo          String   @map("obra_codigo") @db.VarChar(20)
   depositoId          String   @map("deposito_id") @db.Uuid
@@ -88,10 +116,135 @@ model Reserva {
   responsavelId       String   @map("responsavel_id") @db.Uuid
   criadaEm            DateTime @default(now()) @map("criada_em") @db.Timestamptz
 
-  obra     Obra     @relation(fields: [obraCodigo], references: [codigo], onDelete: Restrict)
-  deposito Deposito @relation(fields: [depositoId], references: [id], onDelete: Restrict)
-  material Material @relation(fields: [materialId], references: [id], onDelete: Restrict)
+  obra     Obra     @relation(fields: [obraCodigo], references: [codigo], onDelete: Restrict, onUpdate: Cascade, map: "reserva_material_obra_codigo_fkey")
+  deposito Deposito @relation(fields: [depositoId], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "reserva_material_deposito_id_fkey")
+  material Material @relation(fields: [materialId], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "reserva_material_material_id_fkey")
 
   @@index([depositoId, materialId, situacao])
   @@map("reserva_material")
+}
+model HistoricoReservaMaterial {
+  id String @id @default(uuid()) @db.Uuid
+  reservaId String @map("reserva_id") @db.Uuid
+  operacao String @db.VarChar(30)
+  situacao String @db.VarChar(30)
+  quantidadeReservada Decimal @map("quantidade_reservada") @db.Decimal(18,4)
+  quantidadeAtendida Decimal @map("quantidade_atendida") @db.Decimal(18,4)
+  autorId String? @map("autor_id") @db.Uuid
+  instante DateTime @default(now()) @db.Timestamptz
+  reserva Reserva @relation(fields: [reservaId], references: [id], onDelete: Restrict)
+  @@index([reservaId,instante])
+  @@map("historico_reserva_material")
+}
+
+model UnidadeMaterial {
+ valor String @id @db.VarChar(20)
+ @@map("unidade_material")
+}
+model CategoriaMaterial {
+ valor String @id @db.VarChar(60)
+ @@map("categoria_material")
+}
+model SequenciaMaterial {
+ ano Int @id
+ ultimo Int
+ @@map("sequencia_material")
+}
+model HistoricoCatalogoMaterial {
+ id String @id @default(uuid()) @db.Uuid
+ materialId String @map("material_id") @db.Uuid
+ operacao String @db.VarChar(20)
+ autorId String @map("autor_id") @db.Uuid
+ instante DateTime @default(now()) @db.Timestamptz
+ dados Json
+ material Material @relation(fields:[materialId],references:[id],onDelete:Restrict)
+ @@index([materialId,instante])
+ @@map("historico_catalogo_material")
+}
+
+model AjusteInventario {
+ id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+ obraCodigo String @map("obra_codigo") @db.VarChar(20)
+ depositoId String @map("deposito_id") @db.Uuid
+ materialId String @map("material_id") @db.Uuid
+ saldoAnterior Decimal @map("saldo_anterior") @db.Decimal(18,4)
+ saldoContado Decimal @map("saldo_contado") @db.Decimal(18,4)
+ justificativa String @db.VarChar(500)
+ situacao String @default("Pendente") @db.VarChar(20)
+ versao Int @default(1)
+ solicitanteId String @map("solicitante_id") @db.Uuid
+ decisorId String? @map("decisor_id") @db.Uuid
+ motivoDecisao String? @map("motivo_decisao") @db.VarChar(500)
+ chaveComando String @unique @map("chave_comando") @db.Uuid
+ impressao String @db.Char(64)
+ solicitadoEm DateTime @default(now()) @map("solicitado_em") @db.Timestamptz
+ decididoEm DateTime? @map("decidido_em") @db.Timestamptz
+ obra Obra @relation(fields: [obraCodigo], references: [codigo], onDelete: NoAction, onUpdate: NoAction, map: "ajuste_inventario_obra_codigo_fkey")
+ deposito Deposito @relation("AjusteDepositoDaObra", fields: [obraCodigo,depositoId], references: [obraCodigo,id], onDelete: NoAction, onUpdate: NoAction, map: "ajuste_inventario_obra_codigo_deposito_id_fkey")
+ material Material @relation(fields: [materialId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "ajuste_inventario_material_id_fkey")
+  depositoPorId Deposito @relation("AjusteDeposito", fields: [depositoId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "ajuste_inventario_deposito_id_fkey")
+ @@index([obraCodigo,solicitadoEm],map:"ajuste_inventario_obra")
+ @@map("ajuste_inventario")
+}
+model ComandoSaidaMaterial {
+ chave String @id @db.Uuid
+ movimentacaoId String @unique @map("movimentacao_id") @db.Uuid
+ impressao String @db.Char(64)
+ movimentacao Movimentacao @relation(fields: [movimentacaoId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "comando_saida_material_movimentacao_id_fkey")
+ @@map("comando_saida_material")
+}
+model EntregaSaidaMaterial {
+ movimentacaoId String @id @map("movimentacao_id") @db.Uuid
+ obraCodigo String @map("obra_codigo") @db.VarChar(20)
+ atividadeId String @map("atividade_id") @db.Uuid
+ materialId String @map("material_id") @db.Uuid
+ quantidade Decimal @db.Decimal(18,4)
+ situacao String @default("Pendente de valoração") @db.VarChar(30)
+ criadaEm DateTime @default(now()) @map("criada_em") @db.Timestamptz
+ movimentacao Movimentacao @relation(fields: [movimentacaoId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "entrega_saida_material_movimentacao_id_fkey")
+ obra Obra @relation(fields: [obraCodigo], references: [codigo], onDelete: NoAction, onUpdate: NoAction, map: "entrega_saida_material_obra_codigo_fkey")
+ atividade Atividade @relation(fields: [obraCodigo,atividadeId], references: [obraCodigo,id], onDelete: NoAction, onUpdate: NoAction, map: "entrega_saida_material_obra_codigo_atividade_id_fkey")
+ material Material @relation(fields: [materialId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "entrega_saida_material_material_id_fkey")
+ @@map("entrega_saida_material")
+}
+
+model LoteMaterial {
+ ordem BigInt @unique @default(autoincrement())
+ id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+ obraCodigo String @map("obra_codigo") @db.VarChar(20)
+ depositoId String @map("deposito_id") @db.Uuid
+ materialId String @map("material_id") @db.Uuid
+ entradaId String? @map("entrada_id") @db.Uuid
+ loteOrigemId String? @map("lote_origem_id") @db.Uuid
+ custoId String? @map("custo_id") @db.Uuid
+ origem String @db.VarChar(20)
+ quantidadeInicial Decimal @map("quantidade_inicial") @db.Decimal(18,4)
+ quantidadeRestante Decimal @map("quantidade_restante") @db.Decimal(18,4)
+ valorTotal Decimal? @map("valor_total") @db.Decimal(18,2)
+ valorRestante Decimal? @map("valor_restante") @db.Decimal(18,2)
+ criadoEm DateTime @default(now()) @map("criado_em") @db.Timestamptz
+ deposito Deposito @relation(fields: [obraCodigo,depositoId], references: [obraCodigo,id], onDelete: NoAction, onUpdate: NoAction, map: "lote_material_obra_codigo_deposito_id_fkey")
+ material Material @relation(fields: [materialId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "lote_material_material_id_fkey")
+ entrada Movimentacao? @relation(fields: [entradaId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "lote_material_entrada_id_fkey")
+ loteOrigem LoteMaterial? @relation("OrigemLote", fields: [loteOrigemId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "lote_material_lote_origem_id_fkey")
+ derivados LoteMaterial[] @relation("OrigemLote")
+ custo Custo? @relation(fields: [obraCodigo,custoId], references: [obraCodigo,id], onDelete: NoAction, onUpdate: NoAction, map: "lote_material_obra_codigo_custo_id_fkey")
+ consumos ConsumoLote[]
+ apropriacoes ApropriacaoMaterial[]
+ @@unique([entradaId,loteOrigemId])
+ @@map("lote_material")
+}
+model ConsumoLote {
+ id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+ movimentacaoId String @map("movimentacao_id") @db.Uuid
+ loteId String @map("lote_id") @db.Uuid
+ quantidade Decimal @db.Decimal(18,4)
+ valor Decimal? @db.Decimal(18,2)
+ finalidade String @db.VarChar(20)
+ movimentacao Movimentacao @relation(fields: [movimentacaoId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "consumo_lote_movimentacao_id_fkey")
+ lote LoteMaterial @relation(fields: [loteId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "consumo_lote_lote_id_fkey")
+ apropriacao ApropriacaoMaterial?
+ @@unique([movimentacaoId,loteId])
+ @@index([loteId], map: "consumo_por_lote")
+ @@map("consumo_lote")
 }

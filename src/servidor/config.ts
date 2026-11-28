@@ -4,6 +4,12 @@ import { z } from "zod";
 const esquemaAmbiente = z.object({
   PORTA_API: z.coerce.number().int().default(3000),
   DATABASE_URL: z.url(),
+  EVIDENCIA_LIMITE_BYTES: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(50 * 1024 * 1024)
+    .default(10 * 1024 * 1024),
   S3_ENDPOINT: z.url(),
   S3_REGIAO: z.string().default("us-east-1"),
   S3_BUCKET: z.string().min(1),

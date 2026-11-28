@@ -25,6 +25,6 @@ import { RepositorioObrasPrisma } from "./infra/repositorio-obras-prisma.ts";
     { provide: DIRETORIO_USUARIOS, useClass: DiretorioUsuariosKeycloak },
     { provide: CONSULTA_OBRAS_PLANEJAMENTO, useClass: ConsultaPlanejamentoPrisma },
   ],
-  exports: [CONSULTA_OBRAS_PLANEJAMENTO],
+  exports: [CONSULTA_OBRAS_PLANEJAMENTO, DIRETORIO_USUARIOS],
 })
 export class ObrasModule {}

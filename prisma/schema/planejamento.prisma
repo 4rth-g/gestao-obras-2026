@@ -1,5 +1,10 @@
 // UC-PEX-01. CHECKs, índice parcial e histórico append-only estão na migration SQL.
 model Etapa {
+ apropriacoesMateriais ApropriacaoMaterial[]
+ residuos Residuo[]
+  custos Custo[]
+  ocorrencias Ocorrencia[]
+  impedimentosControle ImpedimentoControle[]
   marcos           Marco[]
   versao           Int               @default(1)
   referencias      ReferenciaEtapa[]
@@ -48,6 +53,17 @@ model HistoricoPlano {
 }
 
 model Atividade {
+ apropriacoesMateriais ApropriacaoMaterial[]
+ pendenciasValoracao PendenciaValoracaoMaterial[]
+ entregasSaidaMaterial EntregaSaidaMaterial[]
+ residuos Residuo[]
+  custos Custo[]
+  agendaMaquinario AgendaItemMaquinario[]
+  reservasMaterial Reserva[]
+  medicoes Medicao[]
+  ocorrencias Ocorrencia[]
+  solicitacoesRealocacao SolicitacaoRealocacao[]
+  alocacoesPessoas AlocacaoPessoa[]
   impedimentosControle         ImpedimentoControle[]
   atualizacoesProgresso        AtualizacaoProgresso[]
   dependenciasComoPredecessora Dependencia[]          @relation("PredecessoraDependencia")
@@ -73,6 +89,7 @@ model Atividade {
   etapa                        Etapa                  @relation(fields: [obraCodigo, etapaId], references: [obraCodigo, id], onDelete: Restrict, map: "atividade_etapa_fkey")
 
   previsoes Previsao[]
+  andamentosControle AndamentoControle[]
 
   @@unique([obraCodigo, id])
   @@unique([obraCodigo, codigo])
@@ -192,7 +209,7 @@ model EventoControlePlanejamento {
 model ImpedimentoControle {
   id          String    @id @db.Uuid
   obraCodigo  String    @map("obra_codigo") @db.VarChar(20)
-  atividadeId String    @map("atividade_id") @db.Uuid
+  atividadeId String?   @map("atividade_id") @db.Uuid
   tipo        String    @db.VarChar(30)
   chaveOrigem String    @map("chave_origem") @db.VarChar(160)
   descricao   String
@@ -200,7 +217,10 @@ model ImpedimentoControle {
   termino     DateTime  @db.Date
   autorId     String    @map("autor_id") @db.Uuid
   instante    DateTime  @db.Timestamptz
-  atividade   Atividade @relation(fields: [obraCodigo, atividadeId], references: [obraCodigo, id], onDelete: Restrict, map: "impedimento_controle_atividade_fkey")
+  etapaId String? @map("etapa_id") @db.Uuid
+  etapa Etapa? @relation(fields: [obraCodigo,etapaId], references: [obraCodigo,id], onDelete: NoAction, onUpdate: NoAction, map: "impedimento_controle_etapa_fkey")
+  atividade   Atividade? @relation(fields: [obraCodigo, atividadeId], references: [obraCodigo, id], onDelete: Restrict, onUpdate: Cascade, map: "impedimento_controle_atividade_fkey")
+  obra        Obra      @relation(fields: [obraCodigo], references: [codigo], onDelete: NoAction, onUpdate: NoAction, map: "impedimento_controle_obra_fkey")
 
   @@unique([tipo, chaveOrigem])
   @@index([obraCodigo, instante])

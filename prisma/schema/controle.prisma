@@ -1,0 +1,215 @@
+model AndamentoControle {
+  id             String   @id @default(uuid()) @db.Uuid
+  obraCodigo     String   @map("obra_codigo") @db.VarChar(20)
+  atividadeId    String   @map("atividade_id") @db.Uuid
+  autorId        String   @map("autor_id") @db.Uuid
+  chaveComando   String   @unique @map("chave_comando") @db.Uuid
+  impressao      String   @db.Char(64)
+  progresso      Decimal  @db.Decimal(5, 2)
+  dataReferencia DateTime @map("data_referencia") @db.Date
+  terminoReal    DateTime? @map("termino_real") @db.Date
+  justificativa  String?  @db.VarChar(500)
+  observacao     String?  @db.VarChar(2000)
+  registradoEm   DateTime @default(now()) @map("registrado_em") @db.Timestamptz
+  atividade Atividade @relation(fields: [obraCodigo, atividadeId], references: [obraCodigo, id], onDelete: Restrict, onUpdate: Cascade, map: "andamento_controle_atividade_fkey")
+  @@index([obraCodigo, atividadeId])
+  @@map("andamento_controle")
+}
+
+model SequenciaOcorrencia {
+ ano Int @id
+ ultimo Int
+ @@map("sequencia_ocorrencia")
+}
+model Ocorrencia {
+ alertaFinanceiro AlertaFinanceiroControle?
+ decisoesMedicao HistoricoDecisaoMedicao[]
+ entregas EntregaOcorrencia[]
+ solicitacoesRealocacao SolicitacaoRealocacao[]
+ id String @id @default(uuid()) @db.Uuid
+ codigo String @unique @db.VarChar(24)
+ obraCodigo String @map("obra_codigo") @db.VarChar(20)
+ etapaId String? @map("etapa_id") @db.Uuid
+ atividadeId String? @map("atividade_id") @db.Uuid
+ corrigeId String? @map("corrige_id") @db.Uuid
+ categoria String @db.VarChar(40)
+ gravidade String @db.VarChar(10)
+ descricao String @db.VarChar(2000)
+ impactoDias Int @map("impacto_dias")
+ impactoCusto Decimal @map("impacto_custo") @db.Decimal(18,2)
+ indisponibilidadePessoal Boolean @map("indisponibilidade_pessoal")
+ situacao String @default("Aberta") @db.VarChar(20)
+ versao Int @default(1)
+ autorId String @map("autor_id") @db.Uuid
+ chaveComando String @unique @map("chave_comando") @db.Uuid
+ impressao String @db.Char(64)
+ registradaEm DateTime @default(now()) @map("registrada_em") @db.Timestamptz
+ dataReferencia DateTime @map("data_referencia") @db.Date
+ etapa Etapa? @relation(fields: [obraCodigo,etapaId], references: [obraCodigo,id], onDelete: NoAction, onUpdate: NoAction, map: "ocorrencia_obra_codigo_etapa_id_fkey")
+ atividade Atividade? @relation(fields: [obraCodigo,atividadeId], references: [obraCodigo,id], onDelete: NoAction, onUpdate: NoAction, map: "ocorrencia_obra_codigo_atividade_id_fkey")
+ historico HistoricoOcorrencia[]
+ evidencias Evidencia[]
+  obra Obra @relation(fields: [obraCodigo], references: [codigo], onDelete: NoAction, onUpdate: NoAction, map: "ocorrencia_obra_codigo_fkey")
+  corrige Ocorrencia? @relation("CorrecaoOcorrencia", fields: [obraCodigo, corrigeId], references: [obraCodigo, id], onDelete: NoAction, onUpdate: NoAction, map: "ocorrencia_obra_codigo_corrige_id_fkey")
+  correcoes Ocorrencia[] @relation("CorrecaoOcorrencia")
+ @@unique([obraCodigo,id])
+ @@unique([obraCodigo,atividadeId,id])
+ @@index([obraCodigo,registradaEm])
+ @@map("ocorrencia")
+}
+model HistoricoOcorrencia {
+ id String @id @default(uuid()) @db.Uuid
+ ocorrenciaId String @map("ocorrencia_id") @db.Uuid
+ versao Int
+ situacao String @db.VarChar(20)
+ autorId String @map("autor_id") @db.Uuid
+ instante DateTime @default(now()) @db.Timestamptz
+ ocorrencia Ocorrencia @relation(fields: [ocorrenciaId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "historico_ocorrencia_ocorrencia_id_fkey")
+ @@unique([ocorrenciaId,versao])
+ @@map("historico_ocorrencia")
+}
+model Evidencia {
+ residuo Residuo? @relation(fields: [residuoId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "evidencia_residuo_fkey")
+ medicao Medicao? @relation(fields: [medicaoId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "evidencia_medicao_fkey")
+ id String @id @db.Uuid
+ ocorrenciaId String? @map("ocorrencia_id") @db.Uuid
+ medicaoId String? @map("medicao_id") @db.Uuid
+ residuoId String? @map("residuo_id") @db.Uuid
+ repositorio String
+ chave String
+ tipo String @db.VarChar(15)
+ mime String @db.VarChar(60)
+ tamanho BigInt
+ hash String @db.Char(64)
+ autorId String @map("autor_id") @db.Uuid
+ chaveComando String @unique @map("chave_comando") @db.Uuid
+ registradaEm DateTime @default(now()) @map("registrada_em") @db.Timestamptz
+ ocorrencia Ocorrencia? @relation(fields: [ocorrenciaId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "evidencia_ocorrencia_id_fkey")
+ @@unique([repositorio,chave])
+ @@map("evidencia")
+}
+
+model EntregaOcorrencia {
+ id String @id @default(uuid()) @db.Uuid
+ ocorrenciaId String @map("ocorrencia_id") @db.Uuid
+ obraCodigo String @map("obra_codigo") @db.VarChar(20)
+ destino String @db.VarChar(20)
+ usuario Json
+ evento Json
+ entregue Boolean @default(false)
+ tentativas Int @default(0)
+ proximaTentativa DateTime @default(now()) @map("proxima_tentativa") @db.Timestamptz
+ ocorrencia Ocorrencia @relation(fields: [obraCodigo,ocorrenciaId], references: [obraCodigo,id], onDelete: NoAction, onUpdate: NoAction, map: "entrega_ocorrencia_obra_codigo_ocorrencia_id_fkey")
+ @@unique([ocorrenciaId,destino])
+ @@index([entregue,proximaTentativa])
+ @@map("entrega_ocorrencia")
+}
+
+model SequenciaMedicao {
+ ano Int @id
+ ultimo Int
+ @@map("sequencia_medicao")
+}
+model Medicao {
+ decisoes HistoricoDecisaoMedicao[]
+ pedido Pedido? @relation(fields: [obraCodigo,pedidoId], references: [obraCodigo,id], onDelete: Restrict, onUpdate: Cascade, map: "medicao_pedido_id_fkey")
+ id String @id @default(uuid()) @db.Uuid
+ codigo String @unique @db.VarChar(24)
+ obraCodigo String @map("obra_codigo") @db.VarChar(20)
+ atividadeId String @map("atividade_id") @db.Uuid
+ valor Decimal @db.Decimal(18,2)
+ categoria String @db.VarChar(20)
+ pedidoId String? @map("pedido_id") @db.Uuid
+ situacao String @default("Aguardando decisão") @db.VarChar(30)
+ solicitanteId String @map("solicitante_id") @db.Uuid
+ versao Int @default(1)
+ chaveComando String @unique @map("chave_comando") @db.Uuid
+ impressao String @db.Char(64)
+ solicitadaEm DateTime @default(now()) @map("solicitada_em") @db.Timestamptz
+ atividade Atividade @relation(fields: [obraCodigo,atividadeId], references: [obraCodigo,id], onDelete: NoAction, onUpdate: NoAction, map: "medicao_obra_codigo_atividade_id_fkey")
+ evidencias Evidencia[]
+  obra Obra @relation(fields: [obraCodigo], references: [codigo], onDelete: NoAction, onUpdate: NoAction, map: "medicao_obra_codigo_fkey")
+ @@unique([obraCodigo,id])
+ @@index([obraCodigo,solicitadaEm])
+ @@map("medicao")
+}
+// Preparação técnica: não é Medição e não aparece na fila de decisão.
+model ArquivoMedicaoPreparado {
+ id String @id @db.Uuid
+ preparacaoId String @map("preparacao_id") @db.Uuid
+ obraCodigo String @map("obra_codigo") @db.VarChar(20)
+ autorId String @map("autor_id") @db.Uuid
+ chaveComando String @unique @map("chave_comando") @db.Uuid
+ repositorio String
+ chave String
+ tipo String @db.VarChar(15)
+ mime String @db.VarChar(60)
+ tamanho BigInt
+ hash String @db.Char(64)
+ preparadoEm DateTime @default(now()) @map("preparado_em") @db.Timestamptz
+  obra Obra @relation(fields: [obraCodigo], references: [codigo], onDelete: NoAction, onUpdate: NoAction, map: "arquivo_medicao_preparado_obra_codigo_fkey")
+ @@unique([repositorio,chave])
+ @@index([obraCodigo, preparacaoId, autorId], map: "arquivo_medicao_preparado_obra_codigo_preparacao_id_autor_id_id")
+ @@map("arquivo_medicao_preparado")
+}
+
+model HistoricoDecisaoMedicao {
+ id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+ obraCodigo String @map("obra_codigo") @db.VarChar(20)
+ medicaoId String @map("medicao_id") @db.Uuid
+ versao Int
+ situacao String @db.VarChar(30)
+ justificativa String @db.VarChar(2000)
+ autorId String @map("autor_id") @db.Uuid
+ chaveComando String @unique @map("chave_comando") @db.Uuid
+ impressao String @db.Char(64)
+ ocorrenciaId String? @map("ocorrencia_id") @db.Uuid
+ instante DateTime @default(now()) @db.Timestamptz
+ medicao Medicao @relation(fields: [obraCodigo,medicaoId], references: [obraCodigo,id], onDelete: NoAction, onUpdate: NoAction, map: "historico_decisao_medicao_obra_codigo_medicao_id_fkey")
+ ocorrencia Ocorrencia? @relation(fields: [obraCodigo,ocorrenciaId], references: [obraCodigo,id], onDelete: NoAction, onUpdate: NoAction, map: "historico_decisao_medicao_obra_codigo_ocorrencia_id_fkey")
+ @@unique([medicaoId,versao])
+ @@map("historico_decisao_medicao")
+}
+model SequenciaResiduo {
+ ano Int @id
+ ultimo Int
+ @@map("sequencia_residuo")
+}
+model Residuo {
+ id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+ codigo String @unique @db.VarChar(24)
+ obraCodigo String @map("obra_codigo") @db.VarChar(20)
+ atividadeId String? @map("atividade_id") @db.Uuid
+ etapaId String? @map("etapa_id") @db.Uuid
+ classe String @db.VarChar(20)
+ quantidade Decimal @db.Decimal(18,4)
+ unidade String @db.VarChar(20)
+ destinacao String @db.VarChar(30)
+ transporteExterno Boolean @map("transporte_externo")
+ transportadorId String? @map("transportador_id") @db.Uuid
+ situacao String @default("Aguardando coleta") @db.VarChar(30)
+ versao Int @default(1)
+ autorId String @map("autor_id") @db.Uuid
+ chaveComando String @unique @map("chave_comando") @db.Uuid
+ impressao String @db.Char(64)
+ registradoEm DateTime @default(now()) @map("registrado_em") @db.Timestamptz
+ obra Obra @relation(fields: [obraCodigo], references: [codigo], onDelete: NoAction, onUpdate: NoAction, map: "residuo_obra_codigo_fkey")
+ atividade Atividade? @relation(fields: [obraCodigo,atividadeId], references: [obraCodigo,id], onDelete: NoAction, onUpdate: NoAction, map: "residuo_obra_codigo_atividade_id_fkey")
+ etapa Etapa? @relation(fields: [obraCodigo,etapaId], references: [obraCodigo,id], onDelete: NoAction, onUpdate: NoAction, map: "residuo_obra_codigo_etapa_id_fkey")
+ transportador Fornecedor? @relation(fields: [transportadorId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "residuo_transportador_id_fkey")
+ evidencias Evidencia[]
+ historico HistoricoResiduo[]
+ @@unique([obraCodigo,id])
+ @@map("residuo")
+}
+model HistoricoResiduo {
+ id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+ residuoId String @map("residuo_id") @db.Uuid
+ versao Int
+ situacao String @db.VarChar(30)
+ autorId String @map("autor_id") @db.Uuid
+ instante DateTime @default(now()) @db.Timestamptz
+ residuo Residuo @relation(fields: [residuoId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "historico_residuo_residuo_id_fkey")
+ @@unique([residuoId,versao])
+ @@map("historico_residuo")
+}

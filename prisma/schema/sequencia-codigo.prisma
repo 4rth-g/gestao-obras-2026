@@ -1,0 +1,9 @@
+
+model SequenciaCodigo {
+  tipo          String @db.VarChar(20)
+  ano           Int
+  proximoNumero Int    @default(1) @map("proximo_numero")
+
+  @@id([tipo, ano])
+  @@map("sequencia_codigo")
+}

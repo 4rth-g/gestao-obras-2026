@@ -1,6 +1,18 @@
 // Módulo Obras e Projetos — mapeamento objeto-relacional da classe Obra (Anexo A da P2).
 
 model Obra {
+ apropriacoesMateriais ApropriacaoMaterial[]
+ pendenciasValoracao PendenciaValoracaoMaterial[]
+ ajustesInventario AjusteInventario[]
+ entregasSaidaMaterial EntregaSaidaMaterial[]
+ residuos Residuo[]
+  pedidos Pedido[]
+  custos Custo[]
+  // Controle Operacional (chaves estrangeiras criadas nas migrations do Controle)
+  ocorrencias                 Ocorrencia[]
+  medicoes                    Medicao[]
+  impedimentosControle        ImpedimentoControle[]
+  arquivosMedicao             ArquivoMedicaoPreparado[]
   eventosControlePlanejamento EventoControlePlanejamento[]
   linhasBase                  LinhaBase[]
   dependencias                Dependencia[]
