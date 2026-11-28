@@ -1,15 +1,21 @@
 import {
   Body,
   Controller,
+  Get,
   Post,
   Param,
   Inject,
+  UploadedFile,
+  UseInterceptors,
+  StreamableFile,
   ForbiddenException,
   BadRequestException,
   ConflictException,
   InternalServerErrorException,
+  NotFoundException,
   ParseUUIDPipe,
 } from "@nestjs/common";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { UsuarioAtual } from "../../../servidor/autenticacao/decoradores.ts";
 import type { UsuarioAutenticado } from "../../../compartilhado/usuario.ts";
 import { REPOSITORIO_MEDICOES } from "../../control/contratos-medicao.ts";
@@ -24,6 +30,11 @@ import {
   CONSULTA_TRANSPORTADORES,
   decidirMedicao,
   complementarMedicao,
+  consultarPainel,
+  registrarResiduo,
+  mudarResiduo,
+  anexarResiduo,
+  obterEvidenciaResiduo,
   type ServicosOperacionais,
 } from "../../control/operacoes.ts";
 function responder<
@@ -75,6 +86,17 @@ export class OperacoesController {
       arquivos,
     };
   }
+  @Get("transportadores")
+  async transportadores(
+    @Param("obra")
+    obra: string,
+    @UsuarioAtual()
+    u: UsuarioAutenticado,
+  ) {
+    const p = await consultarPainel(this.s, u, obra);
+    if (p.tipo !== "Sucesso" || p.resumido || !p.podeRegistrar) throw new ForbiddenException();
+    return this.s.transportadores.listar();
+  }
   @Post("medicoes/:id/decisao")
   async decidir(
     @Param("obra")
@@ -100,5 +122,87 @@ export class OperacoesController {
     d: unknown,
   ) {
     return responder(await complementarMedicao(this.s, u, obra, id, d));
+  }
+  @Post("residuos")
+  @UseInterceptors(FileInterceptor("arquivo"))
+  async registrar(
+    @Param("obra")
+    obra: string,
+    @UsuarioAtual()
+    u: UsuarioAutenticado,
+    @Body("dados")
+    dados: string,
+    @UploadedFile()
+    a?: {
+      buffer: Buffer;
+      mimetype: string;
+    },
+  ) {
+    let d: unknown;
+    try {
+      d = JSON.parse(dados);
+    } catch {
+      throw new BadRequestException();
+    }
+    return responder(
+      await registrarResiduo(
+        this.s,
+        u,
+        obra,
+        d,
+        a ? { bytes: a.buffer, mime: a.mimetype } : undefined,
+      ),
+    );
+  }
+  @Post("residuos/:id/situacao")
+  async situacao(
+    @Param("obra")
+    obra: string,
+    @Param("id", ParseUUIDPipe)
+    id: string,
+    @UsuarioAtual()
+    u: UsuarioAutenticado,
+    @Body()
+    d: unknown,
+  ) {
+    return responder(await mudarResiduo(this.s, u, obra, id, d));
+  }
+  @Post("residuos/:id/evidencias")
+  @UseInterceptors(FileInterceptor("arquivo"))
+  async anexar(
+    @Param("obra")
+    obra: string,
+    @Param("id", ParseUUIDPipe)
+    id: string,
+    @UsuarioAtual()
+    u: UsuarioAutenticado,
+    @Body("chaveComando")
+    chave: string,
+    @UploadedFile()
+    a?: {
+      buffer: Buffer;
+      mimetype: string;
+    },
+  ) {
+    if (!a) throw new BadRequestException();
+    return responder(
+      await anexarResiduo(this.s, u, obra, id, chave, { bytes: a.buffer, mime: a.mimetype }),
+    );
+  }
+  @Get("evidencias/:id")
+  async obter(
+    @Param("obra")
+    obra: string,
+    @Param("id", ParseUUIDPipe)
+    id: string,
+    @UsuarioAtual()
+    u: UsuarioAutenticado,
+  ) {
+    const e = await obterEvidenciaResiduo(this.s, u, obra, id);
+    if (!e) throw new NotFoundException();
+    return new StreamableFile(Buffer.from(e.bytes), {
+      type: e.mime,
+      disposition: `attachment; filename="evidencia-${id}"`,
+    });
   }
 }
