@@ -1,0 +1,45 @@
+.ctl-pagina {
+  max-width: 64rem;
+  margin: 1.5rem auto;
+  padding: 0 1rem;
+  font-family: system-ui, sans-serif;
+  color: #172b3a;
+}
+.ctl-pagina fieldset {
+  min-width: 0;
+  border: 1px solid #627989;
+  padding: 1rem;
+  margin: 1rem 0;
+}
+.ctl-pagina label {
+  display: block;
+  margin-top: 0.75rem;
+}
+.ctl-pagina input:not([type="checkbox"]),
+.ctl-pagina select,
+.ctl-pagina textarea {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  max-width: 38rem;
+  padding: 0.65rem;
+  font: inherit;
+}
+.ctl-pagina button {
+  min-height: 44px;
+  padding: 0.65rem;
+  margin: 0.5rem 0.5rem 0.5rem 0;
+  font: inherit;
+  cursor: pointer;
+}
+.ctl-pagina li {
+  overflow-wrap: anywhere;
+  margin: 1rem 0;
+}
+.ctl-pagina [role="alert"] {
+  color: #9e1620;
+}
+.ctl-pagina :focus-visible {
+  outline: 3px solid #125fa4;
+  outline-offset: 3px;
+}
