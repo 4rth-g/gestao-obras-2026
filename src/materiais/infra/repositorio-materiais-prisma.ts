@@ -1,3 +1,5 @@
+import { dataDeHoje } from "../../compartilhado/data.ts";
+import { expirarReservasMaterial } from "./repositorio-reservas-prisma.ts";
 import { Injectable } from "@nestjs/common";
 import { PrismaService } from "../../servidor/prisma.service.ts";
 import type {
@@ -103,6 +105,9 @@ export class RepositorioMateriaisPrisma implements RepositorioMateriais {
   }
 
   async consultarSaldoDisponivel(depositoId: string, materialId: string): Promise<number> {
+    await expirarReservasMaterial(this.prisma, dataDeHoje(), {
+      depositoId,
+    });
     const [estoque, reservas] = await Promise.all([
       this.prisma.executor.depositoMaterial.findUnique({
         where: { depositoId_materialId: { depositoId, materialId } },
