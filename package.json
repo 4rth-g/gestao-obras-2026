@@ -24,7 +24,7 @@
     "test:e2e": "playwright test",
     "test:e2e:instalar": "playwright install chromium",
     "test:carga": "docker run --rm -i --network host grafana/k6:2.4.0 run - < testes/carga/listar-obras.js",
-    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm test:planejamento",
+    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm test:planejamento && pnpm test:controle",
     "seguranca:segredos": "docker run --rm -v \"$PWD:/repo:ro\" zricethezav/gitleaks:v8.30.1 git /repo --redact --verbose",
     "seguranca:dependencias": "docker run --rm -v \"$PWD:/repo:ro\" -v trivy-cache:/root/.cache aquasec/trivy:0.76.2 fs --scanners vuln,secret,misconfig --severity HIGH,CRITICAL --exit-code 1 --skip-dirs node_modules --skip-dirs dist /repo",
     "seguranca:zap": "docker run --rm --network host zaproxy/zap-stable:2.17.0 zap-baseline.py -t http://localhost:5173 -I",
@@ -37,7 +37,8 @@
     "db:deploy": "prisma migrate deploy",
     "db:studio": "prisma studio",
     "postinstall": "prisma generate",
-    "test:planejamento": "node --test testes/planejamento/*.test.ts",
+    "test:planejamento": "node --test --test-isolation=none testes/planejamento/*.test.ts",
+    "test:controle": "node --test --test-isolation=none testes/controle/*.test.ts",
     "demo:preparar": "node --env-file-if-exists=.env src/servidor/preparar-planejamento-local.ts",
     "keycloak:atualizar": "node --env-file-if-exists=.env scripts/atualizar-keycloak.ts",
     "test:desempenho:planejamento": "node testes/desempenho/validar-plano.mjs"

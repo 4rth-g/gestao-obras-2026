@@ -60,13 +60,16 @@ test("UC-PEX-01: cadastra Atividade com vínculo real e consulta após recarrega
     page.getByRole("option", { name: `${codigo} — Atividades E2E ${codigo}`, exact: true }),
   ).toHaveCount(1);
   await page.getByLabel("Obra", { exact: true }).selectOption(codigo);
-  await page.getByLabel("Nome da atividade", { exact: true }).fill("Escavação E2E");
+  await expect(page).toHaveURL(new RegExp(`obra=${codigo}(?:&|$)`));
+  // A troca de Obra recria o formulário; a Etapa exclusiva confirma o contexto novo.
   await page.getByLabel("Etapa da atividade", { exact: true }).selectOption(etapaId);
+  await page.getByLabel("Nome da atividade", { exact: true }).fill("Escavação E2E");
   await page.getByLabel("Responsável pela atividade", { exact: true }).selectOption(usuarioId);
   await page.getByLabel("Início planejado da atividade", { exact: true }).fill("2027-01-09");
   await page.getByLabel("Término planejado da atividade", { exact: true }).fill("2027-01-10");
   await page.getByRole("button", { name: "Cadastrar atividade", exact: true }).click();
   await expect(page.getByRole("alert").filter({ hasText: "pelo menos um dia útil" })).toBeVisible();
+  await expect(page.getByLabel("Nome da atividade", { exact: true })).toHaveValue("Escavação E2E");
   await page.getByLabel("Início planejado da atividade", { exact: true }).fill("2027-01-04");
   await page.getByLabel("Término planejado da atividade", { exact: true }).fill("2027-01-08");
   await page.getByRole("button", { name: "Cadastrar atividade", exact: true }).click();

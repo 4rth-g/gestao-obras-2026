@@ -1,6 +1,11 @@
 import { test, expect } from "@playwright/test";
 import { performance } from "node:perf_hooks";
 import { prepararManutencao, bancoManutencao } from "./apoio-manutencao.ts";
+
+// Capturas de DOM do trace acrescentam trabalho a cada ação em páginas com
+// 1.000 itens. Meça sem essa instrumentação; os E2E funcionais mantêm o trace.
+test.use({ trace: "off" });
+
 for (const visualizacao of ["lista", "barras"] as const)
   test(`RNF-PEX-01: ${visualizacao} com 1.000 Atividades em dez consultas completas`, async ({
     page,
@@ -23,7 +28,10 @@ for (const visualizacao of ["lista", "barras"] as const)
       const inicio = performance.now();
       await page.goto(`/execucao?obra=${encodeURIComponent(f.obra)}`);
       if (visualizacao === "barras")
-        await page.getByRole("button", { name: "Barras", exact: true }).click();
+        await page
+          .locator('[role="group"][aria-label="Visualização do cronograma"]')
+          .getByRole("button", { name: "Barras", exact: true })
+          .click();
       await expect(
         page.getByRole("heading", { name: "PEX-ATI-0001 — Escavação", exact: true }),
       ).toBeVisible({ timeout: 6000 });

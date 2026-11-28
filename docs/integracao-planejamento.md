@@ -1,14 +1,43 @@
+> Atualização CTL-01 (26/11/2026): há produtor real de ocorrências na V2.
+> Repasse com impacto em prazo suporta Obra inteira, Etapa ou Atividade; não
+> inventa uma Atividade para representar o alvo. A origem agenda entregas
+> persistidas e reenvia após falha, conforme E1 da ERS. Cada tentativa continua
+> usando a porta interna transacional e idempotente de Planejamento. Os trechos
+> abaixo sobre ausência de produtor e ausência de fila descrevem a entrega de
+> 20/11 e o andamento síncrono. Consulte [ocorrencias.md](ocorrencias.md) para o
+> estado atual e as verificações ainda pendentes em PostgreSQL real.
+
 # Integração e impedimentos de Planejamento
 
-> **Estado atual — 20/11/2026:** a regressão completa passou na cópia conectada:
+> **Registro histórico — 20/11/2026:** a regressão completa passou na cópia conectada:
 > 443 testes Jest, 125 testes nativos com PostgreSQL real e 35 cenários Playwright.
 > Os relatos de incrementos e testes neste documento são históricos; referências a
 > validações ainda pendentes descrevem o momento daquele incremento. As integrações
 > com os módulos de origem e a homologação com carga concorrente continuam pendentes.
 
+## Atualização — 26/11/2026
+
+O produtor real de andamento UC-CTL-05 está conectado na V2: grava
+`AndamentoControle` e chama a porta de Planejamento na mesma transação.
+Os três E2E de Controle passaram com PostgreSQL e Keycloak locais. Os produtores
+de ocorrência e medição reprovada e as demais integrações continuam pendentes.
+As referências abaixo a produtor inexistente descrevem os ensaios de 20/11.
+O alcance atualizado dos testes e as limitações estão em
+[controle-andamento.md](controle-andamento.md). Commits e PR deste incremento
+ficam para depois.
+
 Implementação somente na V2. A nona migration,
 `20261120070000_integracao_planejamento`, acrescenta registros imutáveis de
 recebimento e impedimentos de Controle.
+
+## Conexão de Pessoas — incremento UC-PES-02
+
+A fonte real de Pessoas foi conectada na V2 e substitui a indicação de módulo
+desconectado para essa origem. Ela consulta o cadastro e a agenda oficiais; não
+produz falta de recursos para uma Atividade sem alocações. Materiais e Ferramentas
+continuam pendentes. A validação autenticada passou no PostgreSQL/Keycloak local: oito cenários
+de alocação e integração aprovados em 38,7 s, em 26/11/2026.
+Veja [alocacoes-pessoas.md](alocacoes-pessoas.md) para o alcance e as limitações.
 
 ## Decisão sobre P1 e P2
 
