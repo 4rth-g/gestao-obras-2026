@@ -119,4 +119,17 @@ export class AgendaItensController {
   ) {
     return responder(await movimentarItem(this.s, u, obra, id, "Retirada", d));
   }
+  @Post(":id/devolucao")
+  async devolver(
+    @Param("obra")
+    obra: string,
+    @Param("id", ParseUUIDPipe)
+    id: string,
+    @UsuarioAtual()
+    u: UsuarioAutenticado,
+    @Body()
+    d: unknown,
+  ) {
+    return responder(await movimentarItem(this.s, u, obra, id, "Devolução", d));
+  }
 }
